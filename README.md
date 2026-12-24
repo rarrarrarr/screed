@@ -1,4 +1,4 @@
-# screens-dashboard
+# screed
 
 A dashboard for TVs and spare monitors, built on Bun. Running it needs no
 other packages.

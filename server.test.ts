@@ -24,7 +24,7 @@ const start = () =>
   });
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), "screens-dashboard-"));
+  root = await mkdtemp(join(tmpdir(), "screed-"));
   server = start();
   let output = "";
   for await (const chunk of server.stdout) {

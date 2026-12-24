@@ -49,7 +49,7 @@ async function makeRepo(name: string) {
 }
 
 beforeAll(async () => {
-  temp = await mkdtemp(join(tmpdir(), "screens-dashboard-"));
+  temp = await mkdtemp(join(tmpdir(), "screed-"));
   root = join(temp, "repos");
   await mkdir(root);
 

@@ -1,4 +1,4 @@
-# screens-dashboard
+# screed
 
 A self-hosted dashboard for TVs and spare monitors. It has two screens: Glance
 (`/`) shows a clock, weather, PC stats and git repos, and Dev wall (`/wall`)

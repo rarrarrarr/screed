@@ -54,7 +54,7 @@ test("readings are deleted after 7 days", () => {
 });
 
 test("a file is still there after closing, and two servers can share it", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "screens-dashboard-"));
+  const folder = await mkdtemp(join(tmpdir(), "screed-"));
   const file = join(folder, "history.sqlite");
   try {
     const first = openHistory(file);
