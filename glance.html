@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Glance</title>
+    <link rel="stylesheet" href="./glance.css" />
+    <script type="module" src="./glance.ts"></script>
+  </head>
+  <body>
+    <main>
+      <section class="panel clock">
+        <div class="time"><span id="time"></span><span id="ampm"></span></div>
+        <div id="date"></div>
+      </section>
+
+      <section class="panel weather">
+        <div class="now">
+          <div id="temp">--°</div>
+          <div>
+            <div id="summary">No weather yet</div>
+            <div id="range"></div>
+          </div>
+          <div class="details">
+            <div id="feels"></div>
+            <div id="wind"></div>
+            <div id="sunrise"></div>
+            <div id="sunset"></div>
+          </div>
+        </div>
+        <div id="hours"></div>
+        <div class="fine-print"><span id="weather-age"></span><span id="weather-source"></span></div>
+      </section>
+
+      <section class="panel pc">
+        <div class="stat"><span>CPU</span><b id="cpu">–</b><div class="meter"><i id="cpu-meter"></i></div></div>
+        <div class="stat"><span>RAM</span><b id="ram">–</b><div class="meter"><i id="ram-meter"></i></div></div>
+        <div class="stat"><span id="disk-label">Disk</span><b id="disk">–</b><div class="meter"><i id="disk-meter"></i></div></div>
+      </section>
+
+      <section class="panel repos">
+        <div class="repos-head"><b>Repos</b><span id="repo-totals"></span></div>
+        <div id="repo-list"></div>
+        <div id="problem" hidden></div>
+      </section>
+    </main>
+  </body>
+</html>
