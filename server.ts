@@ -1,7 +1,8 @@
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { readRepos } from "./git";
 import { fetchGitHub } from "./github";
 import glance from "./glance.html";
+import { openHistory } from "./history";
 import { readPcStats } from "./pc";
 import type { State } from "./types";
 import wall from "./wall.html";
@@ -11,6 +12,7 @@ const PORT = Number(process.env.PORT ?? 4321);
 const REPOS_ROOT = process.env.REPOS_ROOT ?? resolve(import.meta.dir, "..");
 // "latitude,longitude". No default: this repo is public, and it's someone's home.
 const WEATHER_LOCATION = process.env.WEATHER_LOCATION ?? "";
+const HISTORY_FILE = process.env.HISTORY_FILE ?? join(import.meta.dir, "history.sqlite");
 
 const PC_REFRESH_MS = 5_000;
 const GIT_REFRESH_MS = 30_000;
@@ -24,6 +26,7 @@ const state: State = {
   weather: null,
   weatherSetUp: WEATHER_LOCATION !== "",
   pc: null,
+  pcHistory: [],
 };
 
 const server = Bun.serve({
@@ -76,7 +79,31 @@ keepFresh(async () => { state.repos = await readRepos(REPOS_ROOT); }, GIT_REFRES
     state.gitHub = await fetchGitHub([...new Set(names)]);
   }, GITHUB_REFRESH_MS),
 );
-keepFresh(async () => { state.pc = await readPcStats(); }, PC_REFRESH_MS);
+
+// The charts are a nicety, so trouble with the file mustn't stop anything else.
+let history: ReturnType<typeof openHistory> | null = null;
+try {
+  history = openHistory(HISTORY_FILE);
+  state.pcHistory = history.last24Hours(Date.now());
+} catch (error) {
+  console.error(`No PC history: can't use ${HISTORY_FILE}:`, error);
+}
+
+keepFresh(async () => {
+  // The first reading covers only the moment since the server started.
+  const first = state.pc === null;
+  const pc = await readPcStats();
+  state.pc = pc;
+  if (first || !history) return;
+  const now = Date.now();
+  try {
+    history.save(now, pc.cpuPercent, (pc.ramUsedGB / pc.ramTotalGB) * 100);
+    state.pcHistory = history.last24Hours(now);
+  } catch (error) {
+    console.error("Saving PC history failed:", error);
+  }
+}, PC_REFRESH_MS);
+
 if (state.weatherSetUp) {
   const [latitude = "", longitude = ""] = WEATHER_LOCATION.split(",");
   keepFresh(

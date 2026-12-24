@@ -55,6 +55,9 @@ export type PcStats = {
   diskTotalGB: number;
 };
 
+/** Averages, in percent, for the 10 minutes that start at `time`. */
+export type PcSample = { time: number; cpu: number; ram: number };
+
 /** The whole screen state, sent on connect and again after every refresh. */
 export type State = {
   /** Each is null until its first refresh succeeds. */
@@ -64,4 +67,6 @@ export type State = {
   /** False when WEATHER_LOCATION is not set, so no weather is coming. */
   weatherSetUp: boolean;
   pc: PcStats | null;
+  /** The last 24 hours, oldest first. Empty at first, or if the file can't be used. */
+  pcHistory: PcSample[];
 };

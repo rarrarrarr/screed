@@ -16,6 +16,7 @@ const start = () =>
       NODE_ENV: "production",
       PORT: "0", // any free port
       REPOS_ROOT: root,
+      HISTORY_FILE: ":memory:",
       WEATHER_LOCATION: "", // wins over .env, so tests never send a real location
     },
     stdout: "pipe",
@@ -71,7 +72,7 @@ test("sends the whole state to its own page on connect", async () => {
     ws.onerror = () => reject(new Error("The WebSocket was refused"));
   });
   ws.close();
-  expect(Object.keys(state).sort()).toEqual(["gitHub", "pc", "repos", "weather", "weatherSetUp"]);
+  expect(Object.keys(state).sort()).toEqual(["gitHub", "pc", "pcHistory", "repos", "weather", "weatherSetUp"]);
   expect(state.weatherSetUp).toBe(false);
   expect(state.weather).toBeNull();
 });
