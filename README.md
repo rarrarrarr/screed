@@ -1,9 +1,13 @@
 # screens-dashboard
 
-A dashboard for TVs and spare monitors, built on Bun with no other packages.
+A dashboard for TVs and spare monitors, built on Bun. Running it needs no
+other packages.
 
     bun start      # http://127.0.0.1:4321
     bun run dev    # same, reloading as you edit
+
+To work on it, run `bun install` once for the type definitions. Then `bun check`
+checks the types and `bun test` runs the tests.
 
 To put it on the TV, open the page in Chrome and cast that tab.
 
