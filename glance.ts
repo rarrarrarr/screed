@@ -1,48 +1,15 @@
+import { connect, degrees, el, isOld, make, startClock, timeFormat } from "./page";
 import type { PcStats, Repo, Repos, State, Weather } from "./types";
 
-const RECONNECT_MS = 3_000;
 const HOURS_SHOWN = 10;
-/** Longer than two refreshes, so one missed refresh doesn't raise a warning. */
-const WEATHER_OLD_MS = 35 * 60_000;
 
-const el = (id: string) => document.getElementById(id)!;
-
-/** Always sets text, never HTML: repo and branch names can contain anything. */
-function make(className: string, text = "", children: Node[] = []) {
-  const node = document.createElement("div");
-  node.className = className;
-  node.textContent = text;
-  node.append(...children);
-  return node;
-}
-
-const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 const hourFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: true });
-const dateFormat = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" });
 
 let weather: Weather | null = null;
-
-function tick() {
-  const now = new Date();
-  const parts = timeFormat.formatToParts(now);
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  const time = `${part("hour")}:${part("minute")}`;
-  if (el("time").textContent !== time) {
-    el("time").textContent = time;
-    el("ampm").textContent = part("dayPeriod");
-    el("date").textContent = dateFormat.format(now);
-    // Drops hours that have passed and notices an old forecast, even when the
-    // server has stopped.
-    renderWeather();
-  }
-  // Aim for the start of the next second so the minute flips on time.
-  setTimeout(tick, 1000 - now.getMilliseconds());
-}
 
 function renderWeather() {
   if (!weather) return;
   const now = Date.now();
-  const degrees = (f: number) => `${Math.round(f)}°`;
 
   el("temp").textContent = degrees(weather.tempF);
   el("summary").textContent = weather.summary;
@@ -64,7 +31,7 @@ function renderWeather() {
     ),
   );
 
-  const old = now - weather.fetchedAt > WEATHER_OLD_MS;
+  const old = isOld(weather);
   el("weather-age").textContent = `${old ? "Old forecast, from" : "Updated"} ${timeFormat.format(weather.fetchedAt)}`;
   el("weather-age").classList.toggle("attention", old);
   el("weather-source").textContent = `Weather data by ${weather.source}`;
@@ -124,13 +91,7 @@ function renderRepos({ ok, failed }: Repos) {
   el("repo-list").style.setProperty("--rows", String(rows.length + cleanRows * 0.8));
 }
 
-function showProblem(text: string) {
-  el("problem").textContent = text;
-  el("problem").hidden = text === "";
-}
-
 function render(state: State) {
-  showProblem("");
   weather = state.weather;
   if (!state.weatherSetUp) el("summary").textContent = "Set WEATHER_LOCATION";
   renderWeather();
@@ -138,14 +99,7 @@ function render(state: State) {
   if (state.repos) renderRepos(state.repos);
 }
 
-function connect() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onmessage = (event) => render(JSON.parse(event.data));
-  ws.onclose = () => {
-    showProblem("Reconnecting, repos and PC stats may be old");
-    setTimeout(connect, RECONNECT_MS);
-  };
-}
-
-tick();
-connect();
+// Redrawing the weather every minute drops hours that have passed and notices an
+// old forecast, even when the server has stopped.
+startClock(renderWeather);
+connect(render, "Reconnecting, repos and PC stats may be old");

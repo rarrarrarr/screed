@@ -6,12 +6,28 @@ export type Repo = {
   /** Both are 0 when the branch has no upstream. */
   ahead: number;
   behind: number;
+  /** Null in a repo with no commits yet. */
+  lastCommit: { time: number; subject: string } | null;
+  /** "owner/name", or null if the remote isn't on GitHub. */
+  gitHubName: string | null;
 };
 
 export type Repos = {
   ok: Repo[];
   /** Names of repos where git itself failed. */
   failed: string[];
+};
+
+export type GitHubRepo = {
+  openPRs: number;
+  /** For the newest commit on the default branch. Null if it has no checks. */
+  checks: "passing" | "failing" | "running" | null;
+};
+
+export type GitHub = {
+  fetchedAt: number;
+  /** By "owner/name". Repos that couldn't be read are missing. */
+  repos: Record<string, GitHubRepo>;
 };
 
 /** Times are in milliseconds since 1970, like Date.now(). */
@@ -43,6 +59,7 @@ export type PcStats = {
 export type State = {
   /** Each is null until its first refresh succeeds. */
   repos: Repos | null;
+  gitHub: GitHub | null;
   weather: Weather | null;
   /** False when WEATHER_LOCATION is not set, so no weather is coming. */
   weatherSetUp: boolean;
