@@ -1,0 +1,57 @@
+# screens-dashboard
+
+A self-hosted dashboard for TVs and spare monitors. The first screen, Glance,
+shows a clock, weather, PC stats and git repos. See `README.md` for how to run it and
+what each part does.
+
+## Ground rules
+
+- **Bun only.** Use Bun's built-ins (`Bun.serve`, HTML imports, WebSockets,
+  `$`, `bun:sqlite`, `bun test`) instead of Vite, Express, `ws` and the like.
+- **Ask before installing any package**, dev dependencies included.
+- **Every change goes through a pull request.** Never commit on `main` or push
+  to it. Start a branch from an up-to-date `main` before editing.
+- **This repo is public.** Keep the user's location, keys, home setup and the
+  names of their other repos out of code, docs, commits, PRs and screenshots.
+  The location comes only from `WEATHER_LOCATION`. Notes about the user's own
+  setup go in `CLAUDE.local.md`, which git ignores.
+- **Git checks on other repos are read-only.** Never fetch, commit, stage or
+  clean from here. Keep `GIT_OPTIONAL_LOCKS=0`, so a check can't get in the way
+  of a commit running in that repo.
+- **Label fake or old data on screen**, as "Old forecast" does. Someone will plan
+  around whatever the TV says.
+- Real repo names and status are fine to show on the TV.
+
+## How it fits together
+
+- `server.ts` holds one `State` object (`types.ts`) and sends all of it to every
+  page, on connect and after each refresh. To add a tile: add a field to
+  `State`, refresh it on its own timer, and draw it in `render()` in `glance.ts`.
+- The clock runs in the page, so it keeps going if the server stops.
+- Sizes in `glance.css` are multiples of `--u`, 1% of the width of the largest
+  16:9 box that fits the window (19.2px at 1920x1080). Don't use fixed px: a
+  cast tab is shorter than 1080 unless Chrome is full screen.
+- The server listens on 127.0.0.1 only. `/ws` rejects
+  other origins, because any website can open a WebSocket to localhost. Keep
+  that check, and ask before making the server reachable from the network.
+
+## The screen it's for
+
+- A 1080p TV with a Chromecast, seen from a few feet away, so small, data-dense
+  layouts are fine.
+- The page gets there by casting a Chrome tab from a PC. That was measured
+  at under 2% of total CPU and under 1 Mbps. The tab never gets clicks or key
+  presses from the TV, so a screen must work without any input.
+- Not tried: having the Chromecast load the page itself with `catt`. It
+  reportedly renders at 1280x720, and the server would have to accept
+  connections from the network.
+
+## Checking a change
+
+- Look at the page as well as the code. Take headless Chrome screenshots at
+  1920x1080 and 1920x940 (roughly a normal browser window), using a throwaway
+  profile: `chrome --headless=new --user-data-dir=<temp folder>
+  --hide-scrollbars --window-size=1920,1080 --virtual-time-budget=4000
+  --screenshot=<file> http://127.0.0.1:4321/`
+- Another session or terminal may already be using port 4321. Set `PORT` to run
+  a second copy.
