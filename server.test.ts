@@ -1,0 +1,75 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { State } from "./types";
+
+let root: string;
+let server: ReturnType<typeof start>;
+let url: string;
+
+const start = () =>
+  Bun.spawn([process.execPath, "server.ts"], {
+    cwd: import.meta.dir,
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      PORT: "0", // any free port
+      REPOS_ROOT: root,
+      WEATHER_LOCATION: "", // wins over .env, so tests never send a real location
+    },
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+
+beforeAll(async () => {
+  root = await mkdtemp(join(tmpdir(), "screens-dashboard-"));
+  server = start();
+  let output = "";
+  for await (const chunk of server.stdout) {
+    output += new TextDecoder().decode(chunk);
+    const found = output.match(/Glance: (http:\S+)/)?.[1];
+    if (found) {
+      url = found;
+      return;
+    }
+  }
+  throw new Error(`The server stopped before it was ready: ${output}`);
+}, 20_000);
+
+afterAll(async () => {
+  server.kill();
+  await server.exited;
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+});
+
+test("serves the page", async () => {
+  const response = await fetch(url);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain("<title>Glance</title>");
+});
+
+test("listens on this PC only", () => {
+  expect(new URL(url).hostname).toBe("127.0.0.1");
+});
+
+test("refuses WebSockets from other websites, or with no origin", async () => {
+  const other = await fetch(`${url}ws`, { headers: { Origin: "http://evil.example" } });
+  expect(other.status).toBe(403);
+  expect((await fetch(`${url}ws`)).status).toBe(403);
+});
+
+test("sends the whole state to its own page on connect", async () => {
+  const ws = new WebSocket(`${url.replace("http", "ws")}ws`, {
+    // @ts-expect-error Bun allows headers here. The browser types, which the page needs, do not.
+    headers: { Origin: new URL(url).origin },
+  });
+  const state = await new Promise<State>((resolve, reject) => {
+    ws.onmessage = (event) => resolve(JSON.parse(event.data));
+    ws.onerror = () => reject(new Error("The WebSocket was refused"));
+  });
+  ws.close();
+  expect(Object.keys(state).sort()).toEqual(["pc", "repos", "weather", "weatherSetUp"]);
+  expect(state.weatherSetUp).toBe(false);
+  expect(state.weather).toBeNull();
+});

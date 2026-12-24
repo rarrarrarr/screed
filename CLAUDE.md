@@ -48,6 +48,10 @@ what each part does.
 
 ## Checking a change
 
+- Run `bun check` and `bun test`, and add or update tests when behavior changes.
+  GitHub runs both on every pull request. Tests must never use a real location,
+  the network or the user's own repos. Drawing the page (`glance.ts`) has no
+  tests, so look at it.
 - Look at the page as well as the code. Take headless Chrome screenshots at
   1920x1080 and 1920x940 (roughly a normal browser window), using a throwaway
   profile: `chrome --headless=new --user-data-dir=<temp folder>

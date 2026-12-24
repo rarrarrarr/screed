@@ -1,0 +1,111 @@
+import { $ } from "bun";
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readRepos } from "./git";
+import type { Repo, Repos } from "./types";
+
+// These run real git in throwaway repos, ignoring this PC's git settings.
+const settings = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Test",
+  GIT_AUTHOR_EMAIL: "test@example.com",
+  GIT_COMMITTER_NAME: "Test",
+  GIT_COMMITTER_EMAIL: "test@example.com",
+};
+const git = (dir: string, ...args: string[]) => $`git -C ${dir} ${args}`.env(settings).quiet();
+
+let temp: string;
+let root: string;
+let repos: Repos;
+
+const find = (name: string): Repo | undefined => repos.ok.find((repo) => repo.name === name);
+
+async function commit(dir: string, file: string) {
+  await writeFile(join(dir, file), file);
+  await git(dir, "add", ".");
+  await git(dir, "commit", "-m", file);
+}
+
+/** A repo with one commit on `main`. */
+async function makeRepo(name: string) {
+  const dir = join(root, name);
+  await mkdir(dir);
+  await git(dir, "init", "-b", "main");
+  await commit(dir, "first.txt");
+  return dir;
+}
+
+beforeAll(async () => {
+  temp = await mkdtemp(join(tmpdir(), "screens-dashboard-"));
+  root = join(temp, "repos");
+  await mkdir(root);
+
+  await makeRepo("clean");
+
+  const changed = await makeRepo("changed");
+  await writeFile(join(changed, "first.txt"), "edited");
+  await writeFile(join(changed, "untracked with spaces.txt"), "new");
+
+  // One commit that was never pushed, and two on the remote that aren't here.
+  const diverged = await makeRepo("diverged");
+  const remote = join(temp, "remote.git");
+  await git(root, "clone", "--bare", diverged, remote);
+  await git(diverged, "remote", "add", "origin", remote);
+  const other = join(temp, "other");
+  await git(root, "clone", remote, other);
+  await commit(other, "theirs-1.txt");
+  await commit(other, "theirs-2.txt");
+  await git(other, "push");
+  await commit(diverged, "ours.txt");
+  await git(diverged, "fetch", "origin");
+  await git(diverged, "branch", "--set-upstream-to=origin/main");
+
+  const branch = await makeRepo("on-a-branch");
+  await git(branch, "switch", "-c", "feature/thing");
+  await commit(branch, "second.txt");
+
+  await mkdir(join(root, "broken"));
+  await writeFile(join(root, "broken", ".git"), "not a real git file");
+  await mkdir(join(root, "not-a-repo"));
+  await writeFile(join(root, "a-file.txt"), "");
+
+  repos = await readRepos(root);
+}, 60_000);
+
+afterAll(() => rm(temp, { recursive: true, force: true, maxRetries: 5 }));
+
+test("a clean repo has no changes", () => {
+  expect(find("clean")).toEqual({ name: "clean", branch: "main", changes: 0, ahead: 0, behind: 0 });
+});
+
+test("edited and untracked files both count as changes", () => {
+  expect(find("changed")?.changes).toBe(2);
+});
+
+test("commits ahead of and behind the upstream are counted", () => {
+  expect(find("diverged")).toMatchObject({ changes: 0, ahead: 1, behind: 2 });
+});
+
+test("a branch with no upstream is not ahead", () => {
+  expect(find("on-a-branch")).toMatchObject({ branch: "feature/thing", ahead: 0, behind: 0 });
+});
+
+test("a repo git can't read is listed as failed, and the rest still work", () => {
+  expect(repos.failed).toEqual(["broken"]);
+  expect(repos.ok).toHaveLength(4);
+});
+
+test("a check never writes to the repo", async () => {
+  const dir = join(root, "clean");
+  const index = join(dir, ".git", "index");
+  // A new time on an unchanged file is what makes a plain `git status` lock and
+  // rewrite the index.
+  await utimes(join(dir, "first.txt"), new Date(), new Date(Date.now() - 3_600_000));
+  const before = await readFile(index);
+  await readRepos(root);
+  expect(before.equals(await readFile(index))).toBe(true);
+});
