@@ -1,0 +1,439 @@
+// Opens the real pages in a hidden browser, with made-up data in place of the
+// server's. Needs Chrome, Edge or another browser based on Chromium.
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
+import glance from "./glance.html";
+import type { Repo, State, Weather } from "./types";
+import wall from "./wall.html";
+
+// Starting a browser can take a few seconds on a busy PC.
+setDefaultTimeout(30_000);
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+let state: State;
+let socket: Bun.ServerWebSocket;
+
+const server = Bun.serve({
+  hostname: "127.0.0.1",
+  port: 0, // any free port
+  development: false,
+  routes: {
+    "/": glance,
+    "/wall": wall,
+    "/ws": (req, server) =>
+      server.upgrade(req) ? undefined : new Response("", { status: 426 }),
+  },
+  websocket: {
+    open(ws) {
+      socket = ws;
+      ws.send(JSON.stringify(state));
+    },
+    message() {},
+  },
+});
+
+let view: Bun.WebView;
+
+beforeAll(async () => {
+  view = new Bun.WebView({
+    // Without `url: false`, Bun may open its tabs in a browser that's in use.
+    backend: { type: "chrome", url: false },
+  });
+  // Resizing fails until the tab has opened a page.
+  await view.navigate("about:blank");
+});
+
+afterAll(async () => {
+  view?.close();
+  await server.stop(true);
+});
+
+/** Runs `fn` in the page. It can use only its arguments and what's in the page. */
+const inPage = <Args extends unknown[], Result>(
+  fn: (...args: Args) => Result,
+  ...args: Args
+) => view.evaluate<Awaited<Result>>(`(${fn})(...${JSON.stringify(args)})`);
+
+/** Opens a screen, and waits until it has drawn `next`. */
+async function show(path: "/" | "/wall", next: State, height = 1080) {
+  state = next;
+  // The size given to the constructor includes a window frame. This one doesn't.
+  await view.resize(1920, height);
+  await view.navigate(new URL(path, server.url).href);
+  await inPage(async () => {
+    const drawn = () =>
+      document.querySelector("#repo-totals:not(:empty), .quiet-label");
+    while (!drawn()) await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+}
+
+/** The text of every element that matches, as it's written in the page. */
+const texts = (selector: string) =>
+  inPage(
+    (selector) =>
+      [...document.querySelectorAll(selector)].map((e) => e.textContent),
+    selector,
+  );
+
+const isHidden = (selector: string) =>
+  inPage((s) => document.querySelector<HTMLElement>(s)!.hidden, selector);
+
+/** Lists text that is cut off, overlaps other text or leaves its panel. */
+const layoutProblems = () =>
+  inPage(() => {
+    // Without Segoe UI, as on GitHub, Linux could pick a much wider font.
+    document.body.style.fontFamily = '"Segoe UI", Arial';
+    const problems: string[] = [];
+    // These may end in "…" when they're too long.
+    const mayShorten = ".name, .branch, .subject";
+
+    for (const panel of document.querySelectorAll(".panel")) {
+      const outer = panel.getBoundingClientRect();
+      if (outer.bottom > innerHeight + 1 || outer.right > innerWidth + 1) {
+        problems.push(`${panel.className} leaves the screen`);
+      }
+      const leaves = [...panel.querySelectorAll<HTMLElement>("*")]
+        .filter((e) => e.childElementCount === 0 && e.textContent.trim())
+        .map((e) => ({
+          e,
+          text: e.textContent,
+          box: e.getBoundingClientRect(),
+        }))
+        .filter(({ box }) => box.width > 0 && box.height > 0);
+
+      leaves.forEach(({ e, text, box }, i) => {
+        if (
+          box.left < outer.left - 1 ||
+          box.right > outer.right + 1 ||
+          box.top < outer.top - 1 ||
+          box.bottom > outer.bottom + 1
+        ) {
+          problems.push(`"${text}" leaves its panel`);
+        }
+        if (!e.matches(mayShorten) && e.scrollWidth > e.clientWidth + 1) {
+          problems.push(`"${text}" is cut off`);
+        }
+        for (const other of leaves.slice(i + 1)) {
+          const across =
+            Math.min(box.right, other.box.right) -
+            Math.max(box.left, other.box.left);
+          const down =
+            Math.min(box.bottom, other.box.bottom) -
+            Math.max(box.top, other.box.top);
+          if (across > 1 && down > 1) {
+            problems.push(`"${text}" overlaps "${other.text}"`);
+          }
+        }
+      });
+    }
+    return problems;
+  });
+
+const repo = (name: string, more: Partial<Repo> = {}): Repo => ({
+  name,
+  branch: "main",
+  changes: 0,
+  ahead: 0,
+  behind: 0,
+  lastCommit: { time: Date.now() - 2 * HOUR, subject: `Work on ${name}` },
+  gitHubName: `someone/${name}`,
+  ...more,
+});
+
+const weather = (more: Partial<Weather> = {}): Weather => ({
+  source: "Example Weather",
+  fetchedAt: Date.now(),
+  summary: "Light rain",
+  tempF: 41.6,
+  feelsLikeF: 35.2,
+  windMph: 12.4,
+  highF: 48.1,
+  lowF: 29.7,
+  sunrise: Date.now() - 5 * HOUR,
+  sunset: Date.now() + 5 * HOUR,
+  // The first one has passed, so the page should leave it out.
+  hours: Array.from({ length: 24 }, (_, i) => ({
+    time: Date.now() - 30 * MINUTE + i * HOUR,
+    tempF: 100 + i,
+    precipPercent: i,
+  })),
+  ...more,
+});
+
+const makeState = (more: Partial<State> = {}): State => ({
+  repos: { ok: [repo("alpha")], failed: [] },
+  gitHub: { fetchedAt: Date.now(), repos: {} },
+  weather: weather(),
+  weatherSetUp: true,
+  pc: {
+    cpuPercent: 28.6,
+    ramUsedGB: 13.21,
+    ramTotalGB: 15.8,
+    disk: "C:",
+    diskFreeGB: 353.7,
+    diskTotalGB: 931.5,
+  },
+  pcHistory: [],
+  ...more,
+});
+
+/**
+ * Long names and big numbers. Every active repo has something of everything, and
+ * so does one in three of the quiet ones.
+ */
+const crowdedState = (active: number, quiet: number) => {
+  const ok = Array.from({ length: active + quiet }, (_, i) => {
+    const busy = i < active || i % 3 === 0;
+    return repo(`a-repo-with-quite-a-long-name-${i}`, {
+      branch: `feature/a-branch-with-an-even-longer-name-${i}`,
+      changes: busy ? 1234 : 0,
+      ahead: busy ? 12 : 0,
+      behind: busy ? 345 : 0,
+      lastCommit: {
+        time: Date.now() - (i < active ? 13 : 30) * DAY,
+        subject: `${"Explain a change at length ".repeat(8)}${"x".repeat(200)}`,
+      },
+      gitHubName: busy ? `someone/${i}` : null,
+    });
+  });
+  return makeState({
+    repos: { ok, failed: ["a-repo-that-git-could-not-read"] },
+    gitHub: {
+      fetchedAt: Date.now() - HOUR,
+      repos: Object.fromEntries(
+        ok.map((_, i) => [
+          `someone/${i}`,
+          { openPRs: 12, checks: "failing" as const },
+        ]),
+      ),
+    },
+    weather: weather({
+      fetchedAt: Date.now() - HOUR,
+      summary: "Thunderstorm, hail",
+      tempF: -18,
+      feelsLikeF: -31,
+      windMph: 104,
+      highF: 101,
+      lowF: -22,
+    }),
+    pc: {
+      cpuPercent: 100,
+      ramUsedGB: 127.9,
+      ramTotalGB: 128,
+      disk: "C:",
+      diskFreeGB: 12345,
+      diskTotalGB: 20000,
+    },
+  });
+};
+
+describe("Glance", () => {
+  test("shows the weather and leaves out hours that have passed", async () => {
+    await show("/", makeState());
+    expect(await texts("#temp, #summary, #range")).toEqual([
+      "42°",
+      "Light rain",
+      "High 48° · Low 30°",
+    ]);
+    expect(await texts(".details > :nth-child(-n + 2)")).toEqual([
+      "Feels like 35°",
+      "Wind 12 mph",
+    ]);
+    expect(await texts(".hour-temp")).toEqual(
+      Array.from({ length: 10 }, (_, i) => `${101 + i}°`),
+    );
+    expect(await texts("#weather-source")).toEqual([
+      "Weather data by Example Weather",
+    ]);
+  });
+
+  test("marks an old forecast", async () => {
+    await show("/", makeState());
+    expect(await texts("#weather-age.attention")).toEqual([]);
+
+    const old = weather({ fetchedAt: Date.now() - 36 * MINUTE });
+    await show("/", makeState({ weather: old }));
+    expect(await texts("#weather-age.attention")).toEqual([
+      expect.stringMatching(/^Old forecast, from \d+:\d\d\s[AP]M$/),
+    ]);
+  });
+
+  test("says when no location is set", async () => {
+    await show("/", makeState({ weather: null, weatherSetUp: false }));
+    expect(await texts("#summary")).toEqual(["Set WEATHER_LOCATION"]);
+  });
+
+  test("shows PC stats", async () => {
+    await show("/", makeState());
+    expect(await texts(".stat b")).toEqual([
+      "29%",
+      "13.2 / 16 GB",
+      "354 GB free",
+    ]);
+  });
+
+  test("draws the PC history to scale, with a gap for missing times", async () => {
+    // Nothing between 18 and 6 hours ago.
+    const pcHistory = Array.from({ length: 144 }, (_, i) => ({
+      time: Date.now() - (144 - i) * 10 * MINUTE,
+      cpu: 50,
+      ram: 80,
+    })).filter((_, i) => i < 36 || i >= 108);
+    await show("/", makeState({ pcHistory }));
+
+    /** Whether the chart is filled in at each hour, at this height in percent. */
+    const filled = (id: string, percent: number) =>
+      inPage(
+        (id, percent) => {
+          const chart = document.querySelector<SVGPathElement>(id)!;
+          return [21, 12, 3].map((hoursAgo) =>
+            chart.isPointInFill(
+              new DOMPoint(144 - hoursAgo * 6 + 0.5, 100 - percent),
+            ),
+          );
+        },
+        id,
+        percent,
+      );
+    expect(await filled("#cpu-chart", 45)).toEqual([true, false, true]);
+    expect(await filled("#cpu-chart", 55)).toEqual([false, false, false]);
+    expect(await filled("#ram-chart", 75)).toEqual([true, false, true]);
+    expect(await filled("#ram-chart", 85)).toEqual([false, false, false]);
+  });
+
+  test("lists repos that need attention first", async () => {
+    const ok = [
+      repo("clean-b"),
+      repo("clean-a", { branch: "try-it", behind: 2 }),
+      repo("unpushed", { ahead: 3 }),
+      repo("few", { changes: 1 }),
+      repo("many", { changes: 20, branch: "big-idea" }),
+    ];
+    await show("/", makeState({ repos: { ok, failed: ["broken"] } }));
+    expect(await texts("#repo-totals")).toEqual([
+      "6 total · 2 changed · 1 ahead",
+    ]);
+    expect(await texts(".repo")).toEqual([
+      "brokencan't read",
+      "manybig-idea20",
+      "fewmain1",
+      "unpushedmain↑3",
+    ]);
+    expect(await texts(".clean-repo")).toEqual(["clean-atry-it ↓2", "clean-b"]);
+  });
+});
+
+describe("Dev wall", () => {
+  test("gives active repos a card and lists the others", async () => {
+    const quiet = { time: Date.now() - 15 * DAY, subject: "Long ago" };
+    const ok = [
+      repo("quiet", { lastCommit: quiet, changes: 2 }),
+      repo("older"),
+      repo("newest", {
+        branch: "big-idea",
+        changes: 1,
+        ahead: 3,
+        lastCommit: { time: Date.now() - 5 * MINUTE, subject: "Try it" },
+      }),
+    ];
+    await show(
+      "/wall",
+      makeState({
+        repos: { ok, failed: ["broken"] },
+        gitHub: {
+          fetchedAt: Date.now(),
+          repos: {
+            "someone/newest": { openPRs: 1, checks: "failing" },
+            "someone/older": { openPRs: 0, checks: "passing" },
+          },
+        },
+      }),
+    );
+    expect(await texts(".card .name")).toEqual(["newest", "older"]);
+    expect(await texts(".card.changed .row, .card.changed .subject")).toEqual([
+      "big-idea↑31 change",
+      "Try it",
+      "5m ago1 PR✗ failing",
+    ]);
+    expect(await texts(".card:not(.changed) .foot")).toEqual([
+      "2h ago✓ passing",
+    ]);
+    expect(await texts(".quiet-repo")).toEqual([
+      "brokencan't read",
+      "quiet2 changes",
+    ]);
+  });
+
+  test("shows HTML in a commit message as text", async () => {
+    const subject = `Use <b>bold</b> <img src="x"> & more`;
+    const ok = [repo("alpha", { lastCommit: { time: Date.now(), subject } })];
+    await show("/wall", makeState({ repos: { ok, failed: [] } }));
+    expect(await texts(".subject")).toEqual([subject]);
+    expect(await texts(".card b, .card img")).toEqual([]);
+  });
+
+  test("marks old GitHub data and an old forecast", async () => {
+    await show("/wall", makeState());
+    expect(await texts("#github-age.attention")).toEqual([]);
+    expect(await isHidden("#weather-old")).toBe(true);
+
+    await show(
+      "/wall",
+      makeState({
+        gitHub: { fetchedAt: Date.now() - 8 * MINUTE, repos: {} },
+        weather: weather({ fetchedAt: Date.now() - 36 * MINUTE }),
+      }),
+    );
+    expect(await texts("#github-age.attention")).toEqual([
+      expect.stringMatching(/^Old GitHub data, from \d+:\d\d\s[AP]M$/),
+    ]);
+    expect(await isHidden("#weather-old")).toBe(false);
+    expect(await texts("#weather-old")).toEqual([
+      expect.stringMatching(/^Old forecast, from \d+:\d\d\s[AP]M$/),
+    ]);
+  });
+});
+
+describe.each(["/", "/wall"] as const)("%s", (path) => {
+  test("says so when it loses the server, and recovers", async () => {
+    await show(path, makeState());
+    expect(await isHidden("#problem")).toBe(true);
+    const waitUntil = (hidden: boolean) =>
+      inPage(async (hidden) => {
+        const problem = document.querySelector<HTMLElement>("#problem")!;
+        while (problem.hidden !== hidden) {
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        return problem.textContent;
+      }, hidden);
+
+    socket.close();
+    expect(await waitUntil(false)).toStartWith("Reconnecting");
+    await waitUntil(true);
+  });
+
+  test.each([1080, 940])(
+    "fits a window 1920 wide and %i high",
+    async (height) => {
+      for (const next of [
+        makeState({ repos: { ok: [], failed: [] } }),
+        makeState(),
+        crowdedState(8, 4),
+        // More long names than this don't fit under 14 cards on Dev wall.
+        crowdedState(14, 6),
+      ]) {
+        await show(path, next, height);
+        expect(await layoutProblems()).toEqual([]);
+      }
+    },
+  );
+});
