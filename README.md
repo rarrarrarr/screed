@@ -19,7 +19,10 @@ screens, change the address in that tab.
   [Open-Meteo](https://open-meteo.com/), refreshed every 15 minutes. It is free
   for non-commercial use, needs no key, and asks to be credited on screen. If
   refreshes fail, the last forecast stays up and is marked old after 35 minutes.
-- **PC stats:** CPU, RAM and free space on the Windows drive, every 5 seconds.
+- **PC stats:** CPU, RAM and free space on the Windows drive, every 5 seconds. The
+  charts show the last 24 hours, from 0 to 100%, with gaps for when the server was
+  off. They come from `history.sqlite` in this folder, which git ignores and which
+  keeps 7 days. It's safe to delete while the server is stopped.
 - **Repos:** every git repo next to this folder, checked every 30 seconds. Ones
   with changes or unpushed commits (↑) are listed first. Read-only, and it never
   fetches, so ↑ and ↓ are as of each repo's last fetch. A branch with no
@@ -48,4 +51,6 @@ which git ignores.
   York. There is no weather without it. It is sent to Open-Meteo, so round it to
   two decimals.
 - `PORT`: 4321 unless set.
+- `HISTORY_FILE`: where to keep the PC stats. `history.sqlite` in this folder unless
+  set.
 - `REPOS_ROOT`: the folder to scan for repos. The parent of this one unless set.

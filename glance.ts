@@ -1,7 +1,8 @@
 import { connect, degrees, el, isOld, make, startClock, timeFormat } from "./page";
-import type { PcStats, Repo, Repos, State, Weather } from "./types";
+import type { PcSample, PcStats, Repo, Repos, State, Weather } from "./types";
 
 const HOURS_SHOWN = 10;
+const TEN_MINUTES = 10 * 60_000;
 
 const hourFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: true });
 
@@ -37,17 +38,28 @@ function renderWeather() {
   el("weather-source").textContent = `Weather data by ${weather.source}`;
 }
 
-function renderPc(pc: PcStats) {
-  const meter = (id: string, fraction: number) => {
-    el(id).style.width = `${Math.min(100, Math.max(0, fraction * 100))}%`;
-  };
+/**
+ * One bar per 10 minutes, 144 in all, from 0 to 100%. Times the server was off
+ * have no bar, so they show as gaps.
+ */
+function bars(history: PcSample[], value: (sample: PcSample) => number) {
+  const start = Date.now() - 144 * TEN_MINUTES;
+  return history
+    .map((sample) => {
+      const left = ((sample.time - start) / TEN_MINUTES).toFixed(2);
+      return `M${left} 100v${-Math.min(100, Math.max(0, value(sample)))}h1V100z`;
+    })
+    .join("");
+}
+
+function renderPc(pc: PcStats, history: PcSample[]) {
   el("cpu").textContent = `${Math.round(pc.cpuPercent)}%`;
-  meter("cpu-meter", pc.cpuPercent / 100);
+  el("cpu-chart").setAttribute("d", bars(history, (sample) => sample.cpu));
   el("ram").textContent = `${pc.ramUsedGB.toFixed(1)} / ${Math.round(pc.ramTotalGB)} GB`;
-  meter("ram-meter", pc.ramUsedGB / pc.ramTotalGB);
+  el("ram-chart").setAttribute("d", bars(history, (sample) => sample.ram));
   el("disk-label").textContent = pc.disk;
   el("disk").textContent = `${Math.round(pc.diskFreeGB)} GB free`;
-  meter("disk-meter", 1 - pc.diskFreeGB / pc.diskTotalGB);
+  el("disk-meter").style.width = `${(1 - pc.diskFreeGB / pc.diskTotalGB) * 100}%`;
 }
 
 function renderRepos({ ok, failed }: Repos) {
@@ -95,7 +107,7 @@ function render(state: State) {
   weather = state.weather;
   if (!state.weatherSetUp) el("summary").textContent = "Set WEATHER_LOCATION";
   renderWeather();
-  if (state.pc) renderPc(state.pc);
+  if (state.pc) renderPc(state.pc, state.pcHistory);
   if (state.repos) renderRepos(state.repos);
 }
 

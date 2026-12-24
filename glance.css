@@ -6,7 +6,7 @@ main {
   grid-template:
     "clock repos" calc(18 * var(--u))
     "weather repos" 1fr
-    "pc repos" calc(7.5 * var(--u))
+    "pc repos" calc(9.6 * var(--u))
     / 1fr calc(38 * var(--u));
 }
 
@@ -122,8 +122,9 @@ main {
   grid-area: pc;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  align-items: center;
+  align-items: start;
   gap: calc(3 * var(--u));
+  padding-block: calc(1.2 * var(--u));
 }
 
 .stat {
@@ -139,6 +140,23 @@ main {
   font-size: calc(2 * var(--u));
   font-weight: 600;
   color: var(--text);
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: calc(2.9 * var(--u));
+  margin-top: calc(0.4 * var(--u));
+  border-bottom: calc(0.1 * var(--u)) solid var(--line);
+  fill: var(--meter);
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: calc(0.25 * var(--u));
+  font-size: calc(1 * var(--u));
 }
 
 .meter {

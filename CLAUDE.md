@@ -34,6 +34,8 @@ part does.
   too often.
 - Each screen has its own `.html`, `.css` and `.ts`. What they share, such as the
   clock and the connection to the server, is in `page.ts` and `base.css`.
+- `history.ts` keeps PC stats in SQLite (`bun:sqlite`). A test copy of the server
+  should set `HISTORY_FILE` to `:memory:`, so it doesn't write to the real one.
 - GitHub data comes from one read-only query through the `gh` command, which the
   user approved at every 2 minutes. Ask before sending GitHub anything else.
 - The clock runs in the page, so it keeps going if the server stops.
