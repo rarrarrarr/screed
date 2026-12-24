@@ -1,0 +1,26 @@
+# Opens pull requests for new versions. The 7 days are so that a hijacked release is
+# likely found out before it gets here.
+version: 2
+updates:
+  # This doesn't update the version of Bun itself, which is set in workflows/test.yml.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # Major versions get a pull request each.
+      small-updates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
