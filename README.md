@@ -3,13 +3,14 @@
 A dashboard for TVs and spare monitors, built on Bun. Running it needs no
 other packages.
 
-    bun start      # http://127.0.0.1:4321
-    bun run dev    # same, reloading as you edit
+    bun start      # Glance at http://127.0.0.1:4321, Dev wall at /wall
+    bun run dev    # same, updating open pages and the server as you edit
 
 To work on it, run `bun install` once for the type definitions. Then `bun check`
 checks the types and `bun test` runs the tests.
 
-To put it on the TV, open the page in Chrome and cast that tab.
+To put a screen on the TV, open it in Chrome and cast that tab. To switch
+screens, change the address in that tab.
 
 ## Glance screen
 
@@ -23,6 +24,18 @@ To put it on the TV, open the page in Chrome and cast that tab.
   with changes or unpushed commits (↑) are listed first. Read-only, and it never
   fetches, so ↑ and ↓ are as of each repo's last fetch. A branch with no
   upstream is not counted as ahead.
+
+## Dev wall
+
+- **Cards:** repos with a commit in the last 14 days, newest first, with their
+  branch, changes and last commit. Ones with changes are tinted. The rest are
+  listed underneath, along with any past the 14 cards that fit.
+- **Checks and open pull requests** come from GitHub every 2 minutes, for repos
+  whose `origin` is there. "Passing" is about the newest commit on GitHub's
+  default branch, not about what's on this PC. This is read-only, and uses the
+  login of the [GitHub CLI](https://cli.github.com/). Without `gh`, the cards
+  show only what git knows. Old data is marked after 7 minutes.
+- **Clock and weather** are the same as on Glance.
 
 The server listens on this PC only.
 

@@ -1,0 +1,186 @@
+:root {
+  --changed: #2a2317;
+  --failing: #ff8077;
+}
+
+main {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+/* --s is the card text's scale: smaller when there are more rows to fit. */
+#cards {
+  --s: calc(1.15 * var(--u));
+  --lines: 3;
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: calc(1.2 * var(--u));
+}
+
+#cards[data-rows="3"] {
+  --s: calc(0.82 * var(--u));
+  --lines: 2;
+}
+
+#cards .panel {
+  padding: calc(1.4 * var(--s)) calc(1.5 * var(--s));
+  overflow: hidden;
+}
+
+/* Clock: always the last cell of the first row. */
+
+.clock {
+  grid-area: 1 / -2 / auto / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(0.7 * var(--s));
+  text-align: center;
+}
+
+#time {
+  font-size: calc(5.4 * var(--s));
+}
+
+#ampm {
+  margin-left: calc(0.5 * var(--s));
+  font-size: calc(1.8 * var(--s));
+}
+
+#date {
+  font-size: calc(1.4 * var(--s));
+}
+
+#weather {
+  font-size: calc(1.8 * var(--s));
+}
+
+#weather-old {
+  font-size: calc(1.1 * var(--s));
+}
+
+/* Active repos */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(0.7 * var(--s));
+  font-size: calc(1.4 * var(--s));
+}
+
+.card.changed {
+  background: var(--changed);
+}
+
+.name,
+.branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.4;
+}
+
+.card .name {
+  flex: none;
+  font-size: calc(1.75 * var(--s));
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: calc(0.9 * var(--s));
+  white-space: nowrap;
+}
+
+.branch,
+.behind,
+.age,
+.checks,
+.prs {
+  color: var(--muted);
+}
+
+.changes {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.subject {
+  flex: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: calc(1.5 * var(--s));
+  line-height: 1.3;
+}
+
+.foot {
+  flex: none;
+  margin-top: auto;
+}
+
+.age {
+  margin-right: auto;
+}
+
+.prs {
+  color: var(--text);
+}
+
+.failing {
+  color: var(--failing);
+  font-weight: 600;
+}
+
+/* Quiet repos */
+
+.strip {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1 * var(--u));
+  padding: calc(1.2 * var(--u)) calc(1.8 * var(--u));
+}
+
+#quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(0.7 * var(--u)) calc(2.2 * var(--u));
+  font-size: calc(1.5 * var(--u));
+}
+
+#quiet.crowded {
+  gap: calc(0.3 * var(--u)) calc(1.6 * var(--u));
+  font-size: calc(1.15 * var(--u));
+}
+
+.quiet-label {
+  color: var(--muted);
+}
+
+.quiet-repo {
+  display: flex;
+  align-items: baseline;
+  gap: calc(0.6 * var(--u));
+  white-space: nowrap;
+}
+
+.fine-print {
+  display: flex;
+  gap: calc(2 * var(--u));
+  font-size: calc(1.1 * var(--u));
+  color: var(--muted);
+}
+
+.fine-print .attention {
+  color: var(--attention);
+}
+
+#weather-source {
+  margin-left: auto;
+}

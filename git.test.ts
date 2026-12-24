@@ -68,6 +68,16 @@ beforeAll(async () => {
   await git(branch, "switch", "-c", "feature/thing");
   await commit(branch, "second.txt");
 
+  // What GitHub writes when it merges a pull request.
+  const merged = await makeRepo("merged");
+  await git(merged, "remote", "add", "origin", "git@github.com:octocat/hello.git");
+  await writeFile(join(merged, "first.txt"), "edited");
+  await git(merged, "commit", "-am", "Merge pull request #7 from octocat/a-branch", "-m", "Say hello");
+
+  const empty = join(root, "empty");
+  await mkdir(empty);
+  await git(empty, "init", "-b", "main");
+
   await mkdir(join(root, "broken"));
   await writeFile(join(root, "broken", ".git"), "not a real git file");
   await mkdir(join(root, "not-a-repo"));
@@ -79,7 +89,7 @@ beforeAll(async () => {
 afterAll(() => rm(temp, { recursive: true, force: true, maxRetries: 5 }));
 
 test("a clean repo has no changes", () => {
-  expect(find("clean")).toEqual({ name: "clean", branch: "main", changes: 0, ahead: 0, behind: 0 });
+  expect(find("clean")).toMatchObject({ branch: "main", changes: 0, ahead: 0, behind: 0 });
 });
 
 test("edited and untracked files both count as changes", () => {
@@ -96,7 +106,27 @@ test("a branch with no upstream is not ahead", () => {
 
 test("a repo git can't read is listed as failed, and the rest still work", () => {
   expect(repos.failed).toEqual(["broken"]);
-  expect(repos.ok).toHaveLength(4);
+  expect(repos.ok).toHaveLength(6);
+});
+
+test("the last commit has its time and message", () => {
+  const commit = find("on-a-branch")?.lastCommit;
+  expect(commit?.subject).toBe("second.txt");
+  expect(Math.abs(Date.now() - (commit?.time ?? 0))).toBeLessThan(120_000);
+});
+
+test("a merged pull request is shown by its title", () => {
+  expect(find("merged")?.lastCommit?.subject).toBe("Say hello (#7)");
+});
+
+test("a repo with no commits yet still works", () => {
+  expect(find("empty")).toMatchObject({ branch: "main", changes: 0, lastCommit: null });
+});
+
+test("a GitHub remote is recognized, and another kind isn't", () => {
+  expect(find("merged")?.gitHubName).toBe("octocat/hello");
+  expect(find("diverged")?.gitHubName).toBeNull();
+  expect(find("clean")?.gitHubName).toBeNull();
 });
 
 test("a check never writes to the repo", async () => {

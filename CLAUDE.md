@@ -1,8 +1,9 @@
 # screens-dashboard
 
-A self-hosted dashboard for TVs and spare monitors. The first screen, Glance,
-shows a clock, weather, PC stats and git repos. See `README.md` for how to run it and
-what each part does.
+A self-hosted dashboard for TVs and spare monitors. It has two screens: Glance
+(`/`) shows a clock, weather, PC stats and git repos, and Dev wall (`/wall`)
+shows a card per active repo. See `README.md` for how to run it and what each
+part does.
 
 ## Ground rules
 
@@ -26,9 +27,17 @@ what each part does.
 
 - `server.ts` holds one `State` object (`types.ts`) and sends all of it to every
   page, on connect and after each refresh. To add a tile: add a field to
-  `State`, refresh it on its own timer, and draw it in `render()` in `glance.ts`.
+  `State`, refresh it on its own timer, and draw it in `render()` in `glance.ts`
+  or `wall.ts`.
+- `bun run dev` uses `--watch`, not `--hot`. `--hot` keeps the old refresh timers
+  running after each edit to the server, so they pile up and GitHub gets asked
+  too often.
+- Each screen has its own `.html`, `.css` and `.ts`. What they share, such as the
+  clock and the connection to the server, is in `page.ts` and `base.css`.
+- GitHub data comes from one read-only query through the `gh` command, which the
+  user approved at every 2 minutes. Ask before sending GitHub anything else.
 - The clock runs in the page, so it keeps going if the server stops.
-- Sizes in `glance.css` are multiples of `--u`, 1% of the width of the largest
+- Sizes in the CSS are multiples of `--u`, 1% of the width of the largest
   16:9 box that fits the window (19.2px at 1920x1080). Don't use fixed px: a
   cast tab is shorter than 1080 unless Chrome is full screen.
 - The server listens on 127.0.0.1 only. `/ws` rejects
@@ -50,9 +59,9 @@ what each part does.
 
 - Run `bun check` and `bun test`, and add or update tests when behavior changes.
   GitHub runs both on every pull request. Tests must never use a real location,
-  the network or the user's own repos. Drawing the page (`glance.ts`) has no
-  tests, so look at it.
-- Look at the page as well as the code. Take headless Chrome screenshots at
+  the network, `gh` or the user's own repos. Drawing the pages (`glance.ts`,
+  `wall.ts`) has no tests, so look at them.
+- Look at each screen as well as the code. Take headless Chrome screenshots at
   1920x1080 and 1920x940 (roughly a normal browser window), using a throwaway
   profile: `chrome --headless=new --user-data-dir=<temp folder>
   --hide-scrollbars --window-size=1920,1080 --virtual-time-budget=4000

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dev wall</title>
+    <link rel="stylesheet" href="./base.css" />
+    <link rel="stylesheet" href="./wall.css" />
+    <script type="module" src="./wall.ts"></script>
+  </head>
+  <body>
+    <main>
+      <div id="cards">
+        <section class="panel clock">
+          <div class="time"><span id="time"></span><span id="ampm"></span></div>
+          <div id="date"></div>
+          <div id="weather"></div>
+          <div id="weather-old" class="attention" hidden></div>
+        </section>
+      </div>
+
+      <section class="panel strip">
+        <div id="quiet"></div>
+        <div class="fine-print">
+          <span id="problem" class="attention" hidden></span>
+          <span id="github-age"></span>
+          <span id="weather-source"></span>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

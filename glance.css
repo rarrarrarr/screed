@@ -1,59 +1,13 @@
 :root {
-  /* 1% of the width of the largest 16:9 box that fits the window: 19.2px at
-     1920x1080. Every size uses it, so the layout only ever scales. */
-  --u: min(1vw, 1.7778vh);
-  --bg: #090c12;
-  --panel: #131924;
-  --line: #2a3446;
-  --text: #f3f6fb;
-  --muted: #a3b0c4;
-  --attention: #ffc14d;
   --meter: #5b9bf0;
 }
 
-* {
-  box-sizing: border-box;
-  margin: 0;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-body {
-  height: 100vh;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--bg);
-  color: var(--text);
-  font-family: "Segoe UI", system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
 main {
-  width: calc(100 * var(--u));
-  height: calc(56.25 * var(--u));
-  padding: calc(2 * var(--u));
-  display: grid;
   grid-template:
     "clock repos" calc(18 * var(--u))
     "weather repos" 1fr
     "pc repos" calc(7.5 * var(--u))
     / 1fr calc(38 * var(--u));
-  gap: calc(1.2 * var(--u));
-}
-
-.panel {
-  min-width: 0;
-  background: var(--panel);
-  border-radius: calc(1 * var(--u));
-  padding: calc(1.6 * var(--u)) calc(2 * var(--u));
-}
-
-.attention {
-  color: var(--attention);
 }
 
 /* Clock */
@@ -66,27 +20,17 @@ main {
   justify-content: center;
 }
 
-.time {
-  display: flex;
-  align-items: baseline;
-  font-weight: 600;
-  line-height: 1;
-}
-
 #time {
   font-size: calc(11.5 * var(--u));
-  letter-spacing: -0.03em;
 }
 
 #ampm {
   margin-left: calc(0.8 * var(--u));
   font-size: calc(3.4 * var(--u));
-  color: var(--muted);
 }
 
 #date {
   font-size: calc(2.8 * var(--u));
-  color: var(--muted);
 }
 
 /* Weather */

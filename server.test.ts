@@ -28,7 +28,7 @@ beforeAll(async () => {
   let output = "";
   for await (const chunk of server.stdout) {
     output += new TextDecoder().decode(chunk);
-    const found = output.match(/Glance: (http:\S+)/)?.[1];
+    const found = output.match(/Glance: +(http:\S+)/)?.[1];
     if (found) {
       url = found;
       return;
@@ -43,10 +43,12 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
-test("serves the page", async () => {
-  const response = await fetch(url);
-  expect(response.status).toBe(200);
-  expect(await response.text()).toContain("<title>Glance</title>");
+test("serves each screen", async () => {
+  for (const [path, title] of [["", "Glance"], ["wall", "Dev wall"]]) {
+    const response = await fetch(`${url}${path}`);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(`<title>${title}</title>`);
+  }
 });
 
 test("listens on this PC only", () => {
@@ -69,7 +71,7 @@ test("sends the whole state to its own page on connect", async () => {
     ws.onerror = () => reject(new Error("The WebSocket was refused"));
   });
   ws.close();
-  expect(Object.keys(state).sort()).toEqual(["pc", "repos", "weather", "weatherSetUp"]);
+  expect(Object.keys(state).sort()).toEqual(["gitHub", "pc", "repos", "weather", "weatherSetUp"]);
   expect(state.weatherSetUp).toBe(false);
   expect(state.weather).toBeNull();
 });
