@@ -16,7 +16,13 @@ test("GitHub remotes are recognized in every form git uses", () => {
 });
 
 test("other remotes are ignored", () => {
-  for (const url of ["", "C:/repos/thing.git", "https://gitlab.com/a/b.git", "https://github.com.evil.example/a/b", "https://evil.example/github.com/a/b"]) {
+  for (const url of [
+    "",
+    "C:/repos/thing.git",
+    "https://gitlab.com/a/b.git",
+    "https://github.com.evil.example/a/b",
+    "https://evil.example/github.com/a/b",
+  ]) {
     expect(gitHubName(url)).toBeNull();
   }
 });
@@ -31,9 +37,19 @@ test("the query only reads, and asks about every repo", () => {
 test("a reply becomes checks and open pull requests", () => {
   const repo = (state: string | null, totalCount = 0) => ({
     pullRequests: { totalCount },
-    defaultBranchRef: { target: { statusCheckRollup: state === null ? null : { state } } },
+    defaultBranchRef: {
+      target: { statusCheckRollup: state === null ? null : { state } },
+    },
   });
-  const names = ["o/passing", "o/failing", "o/error", "o/running", "o/no-checks", "o/empty", "o/missing"];
+  const names = [
+    "o/passing",
+    "o/failing",
+    "o/error",
+    "o/running",
+    "o/no-checks",
+    "o/empty",
+    "o/missing",
+  ];
   const data = {
     r0: repo("SUCCESS", 2),
     r1: repo("FAILURE"),

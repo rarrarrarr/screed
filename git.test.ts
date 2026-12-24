@@ -1,6 +1,13 @@
 import { $ } from "bun";
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readRepos } from "./git";
@@ -16,13 +23,15 @@ const settings = {
   GIT_COMMITTER_NAME: "Test",
   GIT_COMMITTER_EMAIL: "test@example.com",
 };
-const git = (dir: string, ...args: string[]) => $`git -C ${dir} ${args}`.env(settings).quiet();
+const git = (dir: string, ...args: string[]) =>
+  $`git -C ${dir} ${args}`.env(settings).quiet();
 
 let temp: string;
 let root: string;
 let repos: Repos;
 
-const find = (name: string): Repo | undefined => repos.ok.find((repo) => repo.name === name);
+const find = (name: string): Repo | undefined =>
+  repos.ok.find((repo) => repo.name === name);
 
 async function commit(dir: string, file: string) {
   await writeFile(join(dir, file), file);
@@ -70,9 +79,22 @@ beforeAll(async () => {
 
   // What GitHub writes when it merges a pull request.
   const merged = await makeRepo("merged");
-  await git(merged, "remote", "add", "origin", "git@github.com:octocat/hello.git");
+  await git(
+    merged,
+    "remote",
+    "add",
+    "origin",
+    "git@github.com:octocat/hello.git",
+  );
   await writeFile(join(merged, "first.txt"), "edited");
-  await git(merged, "commit", "-am", "Merge pull request #7 from octocat/a-branch", "-m", "Say hello");
+  await git(
+    merged,
+    "commit",
+    "-am",
+    "Merge pull request #7 from octocat/a-branch",
+    "-m",
+    "Say hello",
+  );
 
   const empty = join(root, "empty");
   await mkdir(empty);
@@ -89,7 +111,12 @@ beforeAll(async () => {
 afterAll(() => rm(temp, { recursive: true, force: true, maxRetries: 5 }));
 
 test("a clean repo has no changes", () => {
-  expect(find("clean")).toMatchObject({ branch: "main", changes: 0, ahead: 0, behind: 0 });
+  expect(find("clean")).toMatchObject({
+    branch: "main",
+    changes: 0,
+    ahead: 0,
+    behind: 0,
+  });
 });
 
 test("edited and untracked files both count as changes", () => {
@@ -101,7 +128,11 @@ test("commits ahead of and behind the upstream are counted", () => {
 });
 
 test("a branch with no upstream is not ahead", () => {
-  expect(find("on-a-branch")).toMatchObject({ branch: "feature/thing", ahead: 0, behind: 0 });
+  expect(find("on-a-branch")).toMatchObject({
+    branch: "feature/thing",
+    ahead: 0,
+    behind: 0,
+  });
 });
 
 test("a repo git can't read is listed as failed, and the rest still work", () => {
@@ -120,7 +151,11 @@ test("a merged pull request is shown by its title", () => {
 });
 
 test("a repo with no commits yet still works", () => {
-  expect(find("empty")).toMatchObject({ branch: "main", changes: 0, lastCommit: null });
+  expect(find("empty")).toMatchObject({
+    branch: "main",
+    changes: 0,
+    lastCommit: null,
+  });
 });
 
 test("a GitHub remote is recognized, and another kind isn't", () => {
@@ -134,7 +169,11 @@ test("a check never writes to the repo", async () => {
   const index = join(dir, ".git", "index");
   // A new time on an unchanged file is what makes a plain `git status` lock and
   // rewrite the index.
-  await utimes(join(dir, "first.txt"), new Date(), new Date(Date.now() - 3_600_000));
+  await utimes(
+    join(dir, "first.txt"),
+    new Date(),
+    new Date(Date.now() - 3_600_000),
+  );
   const before = await readFile(index);
   await readRepos(root);
   expect(before.equals(await readFile(index))).toBe(true);

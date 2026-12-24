@@ -12,7 +12,8 @@ const PORT = Number(process.env.PORT ?? 4321);
 const REPOS_ROOT = process.env.REPOS_ROOT ?? resolve(import.meta.dir, "..");
 // "latitude,longitude". No default: this repo is public, and it's someone's home.
 const WEATHER_LOCATION = process.env.WEATHER_LOCATION ?? "";
-const HISTORY_FILE = process.env.HISTORY_FILE ?? join(import.meta.dir, "history.sqlite");
+const HISTORY_FILE =
+  process.env.HISTORY_FILE ?? join(import.meta.dir, "history.sqlite");
 
 const PC_REFRESH_MS = 5_000;
 const GIT_REFRESH_MS = 30_000;
@@ -58,7 +59,11 @@ const server = Bun.serve({
 });
 
 /** Runs `refresh` forever. When it fails, the last values stay on screen. */
-async function keepFresh(refresh: () => Promise<void>, everyMs: number, retryMs = everyMs) {
+async function keepFresh(
+  refresh: () => Promise<void>,
+  everyMs: number,
+  retryMs = everyMs,
+) {
   let wait = everyMs;
   try {
     await refresh();
@@ -71,11 +76,15 @@ async function keepFresh(refresh: () => Promise<void>, everyMs: number, retryMs 
   setTimeout(() => keepFresh(refresh, everyMs, retryMs), wait);
 }
 
-keepFresh(async () => { state.repos = await readRepos(REPOS_ROOT); }, GIT_REFRESH_MS).then(() =>
+keepFresh(async () => {
+  state.repos = await readRepos(REPOS_ROOT);
+}, GIT_REFRESH_MS).then(() =>
   // After the first git check, because that finds out which repos to ask about.
   keepFresh(async () => {
     if (!state.repos) throw new Error("No repos to ask GitHub about yet");
-    const names = state.repos.ok.map((repo) => repo.gitHubName).filter((name) => name !== null);
+    const names = state.repos.ok
+      .map((repo) => repo.gitHubName)
+      .filter((name) => name !== null);
     state.gitHub = await fetchGitHub([...new Set(names)]);
   }, GITHUB_REFRESH_MS),
 );
@@ -107,11 +116,15 @@ keepFresh(async () => {
 if (state.weatherSetUp) {
   const [latitude = "", longitude = ""] = WEATHER_LOCATION.split(",");
   keepFresh(
-    async () => { state.weather = await fetchWeather(latitude.trim(), longitude.trim()); },
+    async () => {
+      state.weather = await fetchWeather(latitude.trim(), longitude.trim());
+    },
     WEATHER_REFRESH_MS,
     WEATHER_RETRY_MS,
   );
 } else {
   console.warn("No weather: WEATHER_LOCATION is not set. See README.md.");
 }
-console.log(`Glance:   ${server.url}\nDev wall: ${server.url}wall\n(repos in ${REPOS_ROOT})`);
+console.log(
+  `Glance:   ${server.url}\nDev wall: ${server.url}wall\n(repos in ${REPOS_ROOT})`,
+);

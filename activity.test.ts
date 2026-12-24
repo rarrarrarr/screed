@@ -6,13 +6,18 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const now = 1_800_000_000_000;
 
-const repo = (name: string, commitAge: number | null, more: Partial<Repo> = {}): Repo => ({
+const repo = (
+  name: string,
+  commitAge: number | null,
+  more: Partial<Repo> = {},
+): Repo => ({
   name,
   branch: "main",
   changes: 0,
   ahead: 0,
   behind: 0,
-  lastCommit: commitAge === null ? null : { time: now - commitAge, subject: "" },
+  lastCommit:
+    commitAge === null ? null : { time: now - commitAge, subject: "" },
   gitHubName: null,
   ...more,
 });
@@ -20,7 +25,13 @@ const names = (repos: Repo[]) => repos.map((r) => r.name);
 
 test("repos with a commit in the last 14 days are active, newest first", () => {
   const { active, quiet } = splitByActivity(
-    [repo("last-week", 7 * DAY), repo("too-old", 14 * DAY), repo("today", HOUR), repo("just-in", 14 * DAY - 1), repo("no-commits", null)],
+    [
+      repo("last-week", 7 * DAY),
+      repo("too-old", 14 * DAY),
+      repo("today", HOUR),
+      repo("just-in", 14 * DAY - 1),
+      repo("no-commits", null),
+    ],
     now,
     10,
   );
@@ -31,7 +42,13 @@ test("repos with a commit in the last 14 days are active, newest first", () => {
 test("quiet repos with the most waiting in them come first", () => {
   const old = 30 * DAY;
   const { quiet } = splitByActivity(
-    [repo("b-clean", old), repo("a-clean", old), repo("ahead", old, { ahead: 1 }), repo("few", old, { changes: 2 }), repo("many", old, { changes: 9 })],
+    [
+      repo("b-clean", old),
+      repo("a-clean", old),
+      repo("ahead", old, { ahead: 1 }),
+      repo("few", old, { changes: 2 }),
+      repo("many", old, { changes: 9 }),
+    ],
     now,
     10,
   );
@@ -39,7 +56,11 @@ test("quiet repos with the most waiting in them come first", () => {
 });
 
 test("active repos that don't fit join the quiet ones instead of vanishing", () => {
-  const { active, quiet } = splitByActivity([repo("a", HOUR), repo("b", 2 * HOUR), repo("c", 3 * HOUR)], now, 2);
+  const { active, quiet } = splitByActivity(
+    [repo("a", HOUR), repo("b", 2 * HOUR), repo("c", 3 * HOUR)],
+    now,
+    2,
+  );
   expect(names(active)).toEqual(["a", "b"]);
   expect(names(quiet)).toEqual(["c"]);
 });

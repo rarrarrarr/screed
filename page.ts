@@ -5,8 +5,16 @@ const RECONNECT_MS = 3_000;
 /** Longer than two refreshes, so one missed refresh doesn't raise a warning. */
 const WEATHER_OLD_MS = 35 * 60_000;
 
-export const timeFormat = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
-const dateFormat = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric" });
+export const timeFormat = new Intl.DateTimeFormat("en-US", {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+});
 
 export const el = (id: string) => document.getElementById(id)!;
 
@@ -20,13 +28,15 @@ export function make(className: string, text = "", children: Node[] = []) {
 }
 
 export const degrees = (f: number) => `${Math.round(f)}°`;
-export const isOld = (weather: Weather) => Date.now() - weather.fetchedAt > WEATHER_OLD_MS;
+export const isOld = (weather: Weather) =>
+  Date.now() - weather.fetchedAt > WEATHER_OLD_MS;
 
 /** Fills in #time, #ampm and #date, and calls `onMinute` whenever the minute changes. */
 export function startClock(onMinute: () => void) {
   const now = new Date();
   const parts = timeFormat.formatToParts(now);
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const part = (type: string) =>
+    parts.find((p) => p.type === type)?.value ?? "";
   const time = `${part("hour")}:${part("minute")}`;
   if (el("time").textContent !== time) {
     el("time").textContent = time;

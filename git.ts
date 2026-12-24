@@ -9,7 +9,8 @@ import type { Repo, Repos } from "./types";
 // commit running in the same repo.
 const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0" };
 
-const git = (dir: string, ...args: string[]) => $`git -C ${dir} ${args}`.env(env).quiet().nothrow();
+const git = (dir: string, ...args: string[]) =>
+  $`git -C ${dir} ${args}`.env(env).quiet().nothrow();
 
 /** Reads `git log -1 --format=%ct%n%s%n%b`. */
 function readCommit(log: string): Repo["lastCommit"] {
@@ -21,7 +22,8 @@ function readCommit(log: string): Repo["lastCommit"] {
   const title = body.find((line) => line.trim() !== "");
   return {
     time: Number(time) * 1000,
-    subject: pullRequest && title ? `${title.trim()} (${pullRequest})` : subject,
+    subject:
+      pullRequest && title ? `${title.trim()} (${pullRequest})` : subject,
   };
 }
 
@@ -34,13 +36,16 @@ async function checkRepo(root: string, name: string): Promise<Repo | null> {
     git(dir, "remote", "get-url", "origin"),
   ]);
   if (status.exitCode !== 0) {
-    console.error(`git status failed in ${dir}: ${status.stderr.toString().trim()}`);
+    console.error(
+      `git status failed in ${dir}: ${status.stderr.toString().trim()}`,
+    );
     return null;
   }
 
   const lines = status.stdout.toString().split("\n").filter(Boolean);
   const header = (key: string) =>
-    lines.find((line) => line.startsWith(`# ${key} `))?.slice(key.length + 3) ?? "";
+    lines.find((line) => line.startsWith(`# ${key} `))?.slice(key.length + 3) ??
+    "";
   // "+2 -0"; the line is absent when the branch has no upstream.
   const ab = header("branch.ab").match(/\+(\d+) -(\d+)/);
   return {
@@ -58,7 +63,10 @@ async function checkRepo(root: string, name: string): Promise<Repo | null> {
 export async function readRepos(root: string): Promise<Repos> {
   const entries = await readdir(root, { withFileTypes: true });
   const names = entries
-    .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, ".git")))
+    .filter(
+      (entry) =>
+        entry.isDirectory() && existsSync(join(root, entry.name, ".git")),
+    )
     .map((entry) => entry.name);
 
   const results = await Promise.all(names.map((name) => checkRepo(root, name)));

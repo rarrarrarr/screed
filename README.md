@@ -6,8 +6,8 @@ other packages.
     bun start      # Glance at http://127.0.0.1:4321, Dev wall at /wall
     bun run dev    # same, updating open pages and the server as you edit
 
-To work on it, run `bun install` once for the type definitions. Then `bun check`
-checks the types and `bun test` runs the tests.
+To work on it, run `bun install` once for the type definitions. Then `bun fmt`
+formats the files, `bun check` checks the types and `bun test` runs the tests.
 
 To put a screen on the TV, open it in Chrome and cast that tab. To switch
 screens, change the address in that tab.

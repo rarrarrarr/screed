@@ -4,7 +4,11 @@ const TIMEOUT_MS = 20_000;
 
 /** "owner/name" for a GitHub remote URL, or null for any other. */
 export function gitHubName(remoteUrl: string): string | null {
-  const match = remoteUrl.trim().match(/^(?:https:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i);
+  const match = remoteUrl
+    .trim()
+    .match(
+      /^(?:https:\/\/(?:[^@/]+@)?|ssh:\/\/git@|git@)github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i,
+    );
   return match ? `${match[1]}/${match[2]}` : null;
 }
 
@@ -21,10 +25,15 @@ export function buildQuery(names: string[]) {
 }
 
 type Reply = {
-  data?: Record<string, {
-    pullRequests: { totalCount: number };
-    defaultBranchRef: { target: { statusCheckRollup?: { state: string } | null } } | null;
-  } | null> | null;
+  data?: Record<
+    string,
+    {
+      pullRequests: { totalCount: number };
+      defaultBranchRef: {
+        target: { statusCheckRollup?: { state: string } | null };
+      } | null;
+    } | null
+  > | null;
 };
 
 const CHECKS: Record<string, GitHubRepo["checks"]> = {
@@ -42,7 +51,10 @@ export function readReply(names: string[], reply: Reply): GitHub["repos"] {
     const repo = reply.data?.[`r${i}`];
     if (!repo) return;
     const state = repo.defaultBranchRef?.target.statusCheckRollup?.state;
-    repos[name] = { openPRs: repo.pullRequests.totalCount, checks: (state && CHECKS[state]) || null };
+    repos[name] = {
+      openPRs: repo.pullRequests.totalCount,
+      checks: (state && CHECKS[state]) || null,
+    };
   });
   return repos;
 }
@@ -54,14 +66,20 @@ export function readReply(names: string[], reply: Reply): GitHub["repos"] {
 export async function fetchGitHub(names: string[]): Promise<GitHub> {
   if (names.length === 0) return { fetchedAt: Date.now(), repos: {} };
 
-  const gh = Bun.spawn(["gh", "api", "graphql", "-f", `query=${buildQuery(names)}`], {
-    env: { ...process.env, GH_PROMPT_DISABLED: "1" },
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: TIMEOUT_MS,
-  });
-  const [output, errors] = await Promise.all([new Response(gh.stdout).text(), new Response(gh.stderr).text()]);
+  const gh = Bun.spawn(
+    ["gh", "api", "graphql", "-f", `query=${buildQuery(names)}`],
+    {
+      env: { ...process.env, GH_PROMPT_DISABLED: "1" },
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: TIMEOUT_MS,
+    },
+  );
+  const [output, errors] = await Promise.all([
+    new Response(gh.stdout).text(),
+    new Response(gh.stderr).text(),
+  ]);
 
   // One repo that can't be found makes gh fail, but the others are still in the
   // output. So go by the data, not the exit code.

@@ -20,21 +20,28 @@ test("readings in the same minute are averaged, and each minute counts equally",
   history.save(now + 5_000, 20, 50);
   history.save(now + 10_000, 60, 80); // this minute: CPU 30, RAM 60
   history.save(now + MINUTE, 50, 70);
-  expect(history.last24Hours(now + MINUTE)).toEqual([{ time: now, cpu: 40, ram: 65 }]);
+  expect(history.last24Hours(now + MINUTE)).toEqual([
+    { time: now, cpu: 40, ram: 65 },
+  ]);
 });
 
 test("time with no readings is left out, not filled in", () => {
   const history = openHistory(":memory:");
   history.save(now - 3 * HOUR, 10, 50);
   history.save(now, 20, 60);
-  expect(history.last24Hours(now).map((sample) => sample.time)).toEqual([now - 3 * HOUR, now]);
+  expect(history.last24Hours(now).map((sample) => sample.time)).toEqual([
+    now - 3 * HOUR,
+    now,
+  ]);
 });
 
 test("only the last 24 hours are returned", () => {
   const history = openHistory(":memory:");
   history.save(now - DAY - MINUTE, 10, 50);
   history.save(now - DAY, 20, 60);
-  expect(history.last24Hours(now)).toEqual([{ time: now - DAY, cpu: 20, ram: 60 }]);
+  expect(history.last24Hours(now)).toEqual([
+    { time: now - DAY, cpu: 20, ram: 60 },
+  ]);
 });
 
 test("readings are deleted after 7 days", () => {
@@ -58,7 +65,9 @@ test("a file is still there after closing, and two servers can share it", async 
     second.close();
 
     const reopened = openHistory(file);
-    expect(reopened.last24Hours(now)).toEqual([{ time: now, cpu: 20, ram: 60 }]);
+    expect(reopened.last24Hours(now)).toEqual([
+      { time: now, cpu: 20, ram: 60 },
+    ]);
     reopened.close();
   } finally {
     await rm(folder, { recursive: true, force: true, maxRetries: 5 });

@@ -44,7 +44,11 @@ type Forecast = {
     weather_code: number;
     wind_speed_10m: number;
   };
-  hourly: { time: number[]; temperature_2m: number[]; precipitation_probability: number[] };
+  hourly: {
+    time: number[];
+    temperature_2m: number[];
+    precipitation_probability: number[];
+  };
   daily: {
     temperature_2m_max: number[];
     temperature_2m_min: number[];
@@ -54,7 +58,10 @@ type Forecast = {
 };
 
 /** Throws if the forecast can't be fetched, so the caller can keep the last one. */
-export async function fetchWeather(latitude: string, longitude: string): Promise<Weather> {
+export async function fetchWeather(
+  latitude: string,
+  longitude: string,
+): Promise<Weather> {
   const query = new URLSearchParams({
     latitude,
     longitude,
@@ -68,16 +75,21 @@ export async function fetchWeather(latitude: string, longitude: string): Promise
     forecast_days: "1",
     forecast_hours: "24",
   });
-  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`Open-Meteo: ${response.status} ${await response.text()}`);
+  const response = await fetch(
+    `https://api.open-meteo.com/v1/forecast?${query}`,
+    {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    },
+  );
+  if (!response.ok)
+    throw new Error(`Open-Meteo: ${response.status} ${await response.text()}`);
 
   const { current, hourly, daily } = (await response.json()) as Forecast;
   return {
     source: "Open-Meteo.com",
     fetchedAt: Date.now(),
-    summary: SUMMARIES[current.weather_code] ?? `Weather code ${current.weather_code}`,
+    summary:
+      SUMMARIES[current.weather_code] ?? `Weather code ${current.weather_code}`,
     tempF: current.temperature_2m,
     feelsLikeF: current.apparent_temperature,
     windMph: current.wind_speed_10m,
