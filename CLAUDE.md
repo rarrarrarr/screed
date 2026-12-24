@@ -1,4 +1,4 @@
-# screens-dashboard
+# screed
 
 A self-hosted dashboard for TVs and spare monitors. It has two screens: Glance
 (`/`) shows a clock, weather, PC stats and git repos, and Dev wall (`/wall`)
@@ -62,8 +62,9 @@ part does.
 - Run `bun fmt`, `bun lint`, `bun check` and `bun test`, and add or update tests
   when behavior changes. GitHub runs all four on every pull request. There,
   unformatted files and lint warnings fail too. Tests must never use a real
-  location, the network, `gh` or the user's own repos. Drawing the pages
-  (`glance.ts`, `wall.ts`) has no tests, so look at them.
+  location, the network, `gh` or the user's own repos.
+- `pages.test.ts` opens the real pages in a hidden browser (`Bun.WebView`) with
+  made-up data. It checks what they say and that the text fits, not how they look.
 - Look at each screen as well as the code. Take headless Chrome screenshots at
   1920x1080 and 1920x940 (roughly a normal browser window), using a throwaway
   profile:

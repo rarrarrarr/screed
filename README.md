@@ -1,4 +1,4 @@
-# screens-dashboard
+# screed
 
 A dashboard for TVs and spare monitors, built on Bun. Running it needs no
 other packages.
@@ -8,7 +8,8 @@ other packages.
 
 To work on it, run `bun install` once for the type definitions. Then `bun fmt`
 formats the files, `bun lint` looks for likely mistakes, `bun check` checks the
-types and `bun test` runs the tests.
+types and `bun test` runs the tests. Some of the tests open the pages in a hidden
+browser, so they need Chrome or Edge.
 
 To put a screen on the TV, open it in Chrome and cast that tab. To switch
 screens, change the address in that tab.

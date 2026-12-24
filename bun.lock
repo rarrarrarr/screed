@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "screens-dashboard",
+      "name": "screed",
       "devDependencies": {
         "@types/bun": "1.5.0",
       },

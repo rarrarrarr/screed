@@ -77,8 +77,9 @@ function renderPc(pc: PcStats, history: PcSample[]) {
     "d",
     bars(history, (sample) => sample.cpu),
   );
-  el("ram").textContent =
-    `${pc.ramUsedGB.toFixed(1)} / ${Math.round(pc.ramTotalGB)} GB`;
+  // From 100 GB there's no room for the decimal.
+  const ramUsed = pc.ramUsedGB.toFixed(pc.ramTotalGB < 100 ? 1 : 0);
+  el("ram").textContent = `${ramUsed} / ${Math.round(pc.ramTotalGB)} GB`;
   el("ram-chart").setAttribute(
     "d",
     bars(history, (sample) => sample.ram),
