@@ -45,7 +45,10 @@ afterAll(async () => {
 });
 
 test("serves each screen", async () => {
-  for (const [path, title] of [["", "Glance"], ["wall", "Dev wall"]]) {
+  for (const [path, title] of [
+    ["", "Glance"],
+    ["wall", "Dev wall"],
+  ]) {
     const response = await fetch(`${url}${path}`);
     expect(response.status).toBe(200);
     expect(await response.text()).toContain(`<title>${title}</title>`);
@@ -57,7 +60,9 @@ test("listens on this PC only", () => {
 });
 
 test("refuses WebSockets from other websites, or with no origin", async () => {
-  const other = await fetch(`${url}ws`, { headers: { Origin: "http://evil.example" } });
+  const other = await fetch(`${url}ws`, {
+    headers: { Origin: "http://evil.example" },
+  });
   expect(other.status).toBe(403);
   expect((await fetch(`${url}ws`)).status).toBe(403);
 });
@@ -72,7 +77,14 @@ test("sends the whole state to its own page on connect", async () => {
     ws.onerror = () => reject(new Error("The WebSocket was refused"));
   });
   ws.close();
-  expect(Object.keys(state).sort()).toEqual(["gitHub", "pc", "pcHistory", "repos", "weather", "weatherSetUp"]);
+  expect(Object.keys(state).sort()).toEqual([
+    "gitHub",
+    "pc",
+    "pcHistory",
+    "repos",
+    "weather",
+    "weatherSetUp",
+  ]);
   expect(state.weatherSetUp).toBe(false);
   expect(state.weather).toBeNull();
 });

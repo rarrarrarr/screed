@@ -42,7 +42,8 @@ export function openHistory(file: string) {
       prune.run({ before: Math.floor((now - KEEP_DAYS * DAY) / MINUTE) });
     },
     /** One average per 10 minutes, oldest first. Times with no readings are left out. */
-    last24Hours: (now: number) => recent.all({ since: Math.floor((now - DAY) / MINUTE) }),
+    last24Hours: (now: number) =>
+      recent.all({ since: Math.floor((now - DAY) / MINUTE) }),
     close: () => db.close(),
   };
 }

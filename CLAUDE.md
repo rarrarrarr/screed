@@ -59,14 +59,20 @@ part does.
 
 ## Checking a change
 
-- Run `bun check` and `bun test`, and add or update tests when behavior changes.
-  GitHub runs both on every pull request. Tests must never use a real location,
-  the network, `gh` or the user's own repos. Drawing the pages (`glance.ts`,
-  `wall.ts`) has no tests, so look at them.
+- Run `bun fmt`, `bun check` and `bun test`, and add or update tests when behavior
+  changes. GitHub runs all three on every pull request, the first as
+  `bun fmt --check`. Tests must never use a real location, the network, `gh` or
+  the user's own repos. Drawing the pages (`glance.ts`, `wall.ts`) has no tests,
+  so look at them.
 - Look at each screen as well as the code. Take headless Chrome screenshots at
   1920x1080 and 1920x940 (roughly a normal browser window), using a throwaway
-  profile: `chrome --headless=new --user-data-dir=<temp folder>
-  --hide-scrollbars --window-size=1920,1080 --virtual-time-budget=4000
-  --screenshot=<file> http://127.0.0.1:4321/`
+  profile:
+
+  ```sh
+  chrome --headless=new --user-data-dir=<temp folder> --hide-scrollbars \
+    --window-size=1920,1080 --virtual-time-budget=4000 --screenshot=<file> \
+    http://127.0.0.1:4321/
+  ```
+
 - Another session or terminal may already be using port 4321. Set `PORT` to run
   a second copy.

@@ -1,5 +1,13 @@
 import { age, splitByActivity } from "./activity";
-import { connect, degrees, el, isOld, make, startClock, timeFormat } from "./page";
+import {
+  connect,
+  degrees,
+  el,
+  isOld,
+  make,
+  startClock,
+  timeFormat,
+} from "./page";
 import type { GitHubRepo, Repo, State } from "./types";
 
 /** With the clock, this fills 3 rows of 5. A fourth row wouldn't fit the text. */
@@ -15,13 +23,16 @@ const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 function checks(gitHub: GitHubRepo | undefined) {
   if (gitHub?.checks === "passing") return [make("checks", "✓ passing")];
-  if (gitHub?.checks === "failing") return [make("checks failing", "✗ failing")];
+  if (gitHub?.checks === "failing")
+    return [make("checks failing", "✗ failing")];
   if (gitHub?.checks === "running") return [make("checks", "… running")];
   return [];
 }
 
 function openPRs(gitHub: GitHubRepo | undefined) {
-  return gitHub && gitHub.openPRs > 0 ? [make("prs", plural(gitHub.openPRs, "PR"))] : [];
+  return gitHub && gitHub.openPRs > 0
+    ? [make("prs", plural(gitHub.openPRs, "PR"))]
+    : [];
 }
 
 function arrows(repo: Repo) {
@@ -36,7 +47,9 @@ function card(repo: Repo, gitHub: GitHubRepo | undefined, now: number) {
     make("row", "", [
       make("branch", repo.branch),
       ...arrows(repo),
-      ...(repo.changes > 0 ? [make("attention changes", plural(repo.changes, "change"))] : []),
+      ...(repo.changes > 0
+        ? [make("attention changes", plural(repo.changes, "change"))]
+        : []),
     ]),
     make("subject", repo.lastCommit?.subject),
     make("row foot", "", [
@@ -50,7 +63,9 @@ function card(repo: Repo, gitHub: GitHubRepo | undefined, now: number) {
 function quietRepo(repo: Repo, gitHub: GitHubRepo | undefined) {
   return make("quiet-repo", "", [
     make("name", repo.name),
-    ...(repo.changes > 0 ? [make("attention", plural(repo.changes, "change"))] : []),
+    ...(repo.changes > 0
+      ? [make("attention", plural(repo.changes, "change"))]
+      : []),
     ...arrows(repo),
     ...openPRs(gitHub),
     // Passing is the normal case, and not worth the space here.
@@ -61,11 +76,13 @@ function quietRepo(repo: Repo, gitHub: GitHubRepo | undefined) {
 function renderRepos({ repos, gitHub }: State) {
   if (!repos) return;
   const now = Date.now();
-  const onGitHub = (repo: Repo) => (repo.gitHubName ? gitHub?.repos[repo.gitHubName] : undefined);
+  const onGitHub = (repo: Repo) =>
+    repo.gitHubName ? gitHub?.repos[repo.gitHubName] : undefined;
   const { active, quiet } = splitByActivity(repos.ok, now, MAX_CARDS);
 
   const cells = active.length + 1;
-  const columns = cells <= 2 ? cells : cells <= 4 ? 2 : cells <= 6 ? 3 : cells <= 12 ? 4 : 5;
+  const columns =
+    cells <= 2 ? cells : cells <= 4 ? 2 : cells <= 6 ? 3 : cells <= 12 ? 4 : 5;
   const cards = el("cards");
   cards.style.setProperty("--columns", String(columns));
   cards.dataset.rows = String(Math.ceil(cells / columns));
@@ -75,7 +92,12 @@ function renderRepos({ repos, gitHub }: State) {
 
   el("quiet").replaceChildren(
     make("quiet-label", "Other repos"),
-    ...repos.failed.map((name) => make("quiet-repo", "", [make("name", name), make("attention", "can't read")])),
+    ...repos.failed.map((name) =>
+      make("quiet-repo", "", [
+        make("name", name),
+        make("attention", "can't read"),
+      ]),
+    ),
     ...quiet.map((repo) => quietRepo(repo, onGitHub(repo))),
   );
   const others = quiet.length + repos.failed.length;
@@ -99,7 +121,8 @@ function renderWeather({ weather }: State) {
   const old = isOld(weather);
   el("weather").textContent = `${degrees(weather.tempF)} ${weather.summary}`;
   el("weather-old").hidden = !old;
-  el("weather-old").textContent = `Old forecast, from ${timeFormat.format(weather.fetchedAt)}`;
+  el("weather-old").textContent =
+    `Old forecast, from ${timeFormat.format(weather.fetchedAt)}`;
   el("weather-source").textContent = `Weather data by ${weather.source}`;
 }
 

@@ -4,7 +4,12 @@ import { fetchWeather } from "./weather";
 // The shape Open-Meteo returns, cut down to two hours. The numbers are made up,
 // and nothing here goes over the network.
 const SAMPLE = {
-  current: { temperature_2m: 41.3, apparent_temperature: 35.8, weather_code: 61, wind_speed_10m: 9.4 },
+  current: {
+    temperature_2m: 41.3,
+    apparent_temperature: 35.8,
+    weather_code: 61,
+    wind_speed_10m: 9.4,
+  },
   hourly: {
     time: [1_800_000_000, 1_800_003_600],
     temperature_2m: [41.2, 40.1],
@@ -61,7 +66,9 @@ test("the request has the location and the units the page is labelled with", asy
 
 test("an unknown weather code is shown as a number, not hidden", async () => {
   reply({ ...SAMPLE, current: { ...SAMPLE.current, weather_code: 42 } });
-  expect((await fetchWeather("40.71", "-74.01")).summary).toBe("Weather code 42");
+  expect((await fetchWeather("40.71", "-74.01")).summary).toBe(
+    "Weather code 42",
+  );
 });
 
 test("an error from the service is thrown, so the last forecast is kept", async () => {
