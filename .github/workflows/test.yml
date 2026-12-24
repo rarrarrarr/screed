@@ -24,5 +24,6 @@ jobs:
           bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: bun fmt --check
+      - run: bun lint --max-warnings=0
       - run: bun check
       - run: bun test

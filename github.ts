@@ -86,7 +86,9 @@ export async function fetchGitHub(names: string[]): Promise<GitHub> {
   let reply: Reply = {};
   try {
     reply = JSON.parse(output);
-  } catch {}
+  } catch {
+    // Not JSON, so there's no data. The next line reports what gh said instead.
+  }
   if (!reply.data) throw new Error(`gh: ${errors.trim() || "no answer"}`);
   return { fetchedAt: Date.now(), repos: readReply(names, reply) };
 }
