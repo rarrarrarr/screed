@@ -64,6 +64,24 @@ test("the request has the location and the units the page is labelled with", asy
   });
 });
 
+const modelsAsked = () =>
+  fetchSpy.mock.calls.map(([url]) =>
+    new URL(String(url)).searchParams.get("models"),
+  );
+
+test("the forecast is the US blend, not Open-Meteo's own pick", async () => {
+  reply(SAMPLE);
+  await fetchWeather("40.71", "-74.01");
+  expect(modelsAsked()).toEqual(["ncep_nbm_conus"]);
+});
+
+test("a place the US blend doesn't cover gets Open-Meteo's own pick", async () => {
+  reply({ error: true, reason: "No data is available for this location" }, 400);
+  reply(SAMPLE);
+  expect((await fetchWeather("48.85", "2.35")).tempF).toBe(41.3);
+  expect(modelsAsked()).toEqual(["ncep_nbm_conus", "best_match"]);
+});
+
 test("an unknown weather code is shown as a number, not hidden", async () => {
   reply({ ...SAMPLE, current: { ...SAMPLE.current, weather_code: 42 } });
   expect((await fetchWeather("40.71", "-74.01")).summary).toBe(
@@ -74,4 +92,5 @@ test("an unknown weather code is shown as a number, not hidden", async () => {
 test("an error from the service is thrown, so the last forecast is kept", async () => {
   reply({ error: true, reason: "Latitude must be in range" }, 400);
   await expect(fetchWeather("999", "0")).rejects.toThrow("Open-Meteo: 400");
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
 });
