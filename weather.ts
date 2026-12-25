@@ -5,6 +5,16 @@ import type { Weather } from "./types";
 
 const TIMEOUT_MS = 10_000;
 
+/**
+ * The US National Weather Service's blend of many models. Open-Meteo's own pick
+ * for the US follows a single model, HRRR, which can be far off on its own: it
+ * once held one temperature all night when the others fell by 5 degrees.
+ */
+const US_MODEL = "ncep_nbm_conus";
+/** Open-Meteo's own pick, for places the US blend doesn't cover. */
+const DEFAULT_MODEL = "best_match";
+const NOT_COVERED = "No data is available for this location";
+
 /** WMO weather codes, as listed at https://open-meteo.com/en/docs */
 const SUMMARIES: Record<number, string> = {
   0: "Clear",
@@ -57,14 +67,15 @@ type Forecast = {
   };
 };
 
-/** Throws if the forecast can't be fetched, so the caller can keep the last one. */
-export async function fetchWeather(
+async function requestForecast(
   latitude: string,
   longitude: string,
-): Promise<Weather> {
+  model: string,
+): Promise<Response> {
   const query = new URLSearchParams({
     latitude,
     longitude,
+    models: model,
     current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m",
     hourly: "temperature_2m,precipitation_probability",
     daily: "temperature_2m_max,temperature_2m_min,sunrise,sunset",
@@ -75,14 +86,27 @@ export async function fetchWeather(
     forecast_days: "1",
     forecast_hours: "24",
   });
-  const response = await fetch(
-    `https://api.open-meteo.com/v1/forecast?${query}`,
-    {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    },
-  );
-  if (!response.ok)
-    throw new Error(`Open-Meteo: ${response.status} ${await response.text()}`);
+  return fetch(`https://api.open-meteo.com/v1/forecast?${query}`, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+}
+
+/** Throws if the forecast can't be fetched, so the caller can keep the last one. */
+export async function fetchWeather(
+  latitude: string,
+  longitude: string,
+): Promise<Weather> {
+  let response = await requestForecast(latitude, longitude, US_MODEL);
+  if (!response.ok) {
+    const error = await response.text();
+    if (!error.includes(NOT_COVERED))
+      throw new Error(`Open-Meteo: ${response.status} ${error}`);
+    response = await requestForecast(latitude, longitude, DEFAULT_MODEL);
+    if (!response.ok)
+      throw new Error(
+        `Open-Meteo: ${response.status} ${await response.text()}`,
+      );
+  }
 
   const { current, hourly, daily } = (await response.json()) as Forecast;
   return {

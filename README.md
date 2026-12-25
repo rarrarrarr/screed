@@ -21,6 +21,8 @@ screens, change the address in that tab.
   [Open-Meteo](https://open-meteo.com/), refreshed every 15 minutes. It is free
   for non-commercial use, needs no key, and asks to be credited on screen. If
   refreshes fail, the last forecast stays up and is marked old after 35 minutes.
+  In the mainland US it is the National Weather Service's blend of many models
+  (NBM), and elsewhere it is whichever model Open-Meteo picks.
 - **PC stats:** CPU, RAM and free space on the Windows drive, every 5 seconds. The
   charts show the last 24 hours, from 0 to 100%, with gaps for when the server was
   off. They come from `history.sqlite` in this folder, which git ignores and which
