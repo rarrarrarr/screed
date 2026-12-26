@@ -1,5 +1,5 @@
 // What every screen needs: a clock, the connection to the server, and helpers.
-import type { State, Weather } from "./types";
+import type { State, Weather } from "../types";
 
 const RECONNECT_MS = 3_000;
 /** Longer than two refreshes, so one missed refresh doesn't raise a warning. */

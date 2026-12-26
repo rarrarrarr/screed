@@ -8,7 +8,7 @@ import {
   startClock,
   timeFormat,
 } from "./page";
-import type { GitHubRepo, Repo, State } from "./types";
+import type { GitHubRepo, Repo, State } from "../types";
 
 /** With the clock, this fills 3 rows of 5. A fourth row wouldn't fit the text. */
 const MAX_CARDS = 14;

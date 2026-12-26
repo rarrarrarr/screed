@@ -6,7 +6,7 @@ const SERVER = "http://127.0.0.1:4321";
 const read = (toml: string) => readSettings(toml, SERVER);
 
 test("the example file gives each TV its own screen and size", async () => {
-  const example = Bun.file(join(import.meta.dir, "cast.example.toml"));
+  const example = Bun.file(join(import.meta.dir, "../../cast.example.toml"));
   expect(read(await example.text())).toEqual([
     {
       name: "Living Room TV",

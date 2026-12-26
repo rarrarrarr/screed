@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "NODE_ENV=production bun server.ts",
-    "dev": "bun --watch server.ts",
-    "cast": "bun cast.ts"
+    "start": "NODE_ENV=production bun src/server/server.ts",
+    "dev": "bun --watch src/server/server.ts",
+    "cast": "bun src/cast/cast.ts"
   },
   "devDependencies": {
     "@types/bun": "1.5.0"

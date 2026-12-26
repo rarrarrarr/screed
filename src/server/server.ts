@@ -1,19 +1,21 @@
 import { join, resolve } from "node:path";
 import { readRepos } from "./git";
 import { fetchGitHub } from "./github";
-import glance from "./glance.html";
+import glance from "../pages/glance.html";
 import { openHistory } from "./history";
 import { readPcStats } from "./pc";
-import type { State } from "./types";
-import wall from "./wall.html";
+import type { State } from "../types";
+import wall from "../pages/wall.html";
 import { fetchWeather } from "./weather";
 
+/** The top folder of the project, where settings and data are kept. */
+const PROJECT = resolve(import.meta.dir, "../..");
 const PORT = Number(process.env.PORT ?? 4321);
-const REPOS_ROOT = process.env.REPOS_ROOT ?? resolve(import.meta.dir, "..");
+const REPOS_ROOT = process.env.REPOS_ROOT ?? resolve(PROJECT, "..");
 // "latitude,longitude". No default: this repo is public, and it's someone's home.
 const WEATHER_LOCATION = process.env.WEATHER_LOCATION ?? "";
 const HISTORY_FILE =
-  process.env.HISTORY_FILE ?? join(import.meta.dir, "history.sqlite");
+  process.env.HISTORY_FILE ?? join(PROJECT, "history.sqlite");
 
 const PC_REFRESH_MS = 5_000;
 const GIT_REFRESH_MS = 30_000;

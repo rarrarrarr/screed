@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import type { PcSample } from "./types";
+import type { PcSample } from "../types";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;

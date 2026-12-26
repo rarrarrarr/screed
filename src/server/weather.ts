@@ -1,4 +1,4 @@
-import type { Weather } from "./types";
+import type { Weather } from "../types";
 
 // To switch providers, change what fetchWeather() calls and keep returning the
 // same Weather. Nothing else depends on where the data comes from.

@@ -1,4 +1,4 @@
-import type { Repo } from "./types";
+import type { Repo } from "../types";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

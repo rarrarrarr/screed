@@ -7,7 +7,7 @@ import {
   startClock,
   timeFormat,
 } from "./page";
-import type { PcSample, PcStats, Repo, Repos, State, Weather } from "./types";
+import type { PcSample, PcStats, Repo, Repos, State, Weather } from "../types";
 
 const HOURS_SHOWN = 10;
 const TEN_MINUTES = 10 * 60_000;

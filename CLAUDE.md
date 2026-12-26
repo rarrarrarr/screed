@@ -25,6 +25,9 @@ part does.
 
 ## How it fits together
 
+- The code is in `src`: `server` gathers the data, `pages` is what the browser runs, and
+  `cast` is `bun run cast`. The server and the pages share `types.ts`. Tests are next to
+  what they test. Settings and data stay in the top folder, not in `src`.
 - `server.ts` holds one `State` object (`types.ts`) and sends all of it to every
   page, on connect and after each refresh. To add a tile: add a field to
   `State`, refresh it on its own timer, and draw it in `render()` in `glance.ts`
