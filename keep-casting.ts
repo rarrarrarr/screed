@@ -64,7 +64,7 @@ export function createKeeper(tv: {
       misses = showing ? 0 : misses + 1;
 
       if (cast) {
-        if (!cast.isAlive()) return end(now, "Chrome stopped.");
+        if (!cast.isAlive()) return end(now, "The page stopped.");
         if (!showing) {
           if (misses >= MISSES) await end(now, "The Chromecast went away.");
           return;

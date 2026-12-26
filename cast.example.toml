@@ -7,5 +7,9 @@ name = "Living Room TV" # as the Chromecast is named in Google Home
 [[tv]]
 name = "Office TV"
 url = "/wall" # a screen here, or a whole address. "/" (Glance) unless set.
-size = "1280x720" # 1920x1080 unless set
 quiet = "23:00-07:00" # don't start again overnight if a cast drops. Off unless set.
+
+[[tv]]
+name = "Kitchen TV"
+via = "chrome" # draw it in a hidden Chrome on this PC. "dashcast" unless set.
+size = "1280x720" # only for Chrome. 1920x1080 unless set.

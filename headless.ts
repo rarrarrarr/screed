@@ -99,7 +99,10 @@ async function closeLeftover(profile: string) {
 }
 
 /** Opens the TV's page at the TV's size. `profile` is a folder for Chrome's files. */
-export async function openPage(tv: Omit<Tv, "quiet">, profile: string) {
+export async function openPage(
+  tv: Pick<Tv, "name" | "url" | "width" | "height">,
+  profile: string,
+) {
   await closeLeftover(profile);
   const { width, height } = tv;
   const chrome = Bun.spawn(

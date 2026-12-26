@@ -39,9 +39,14 @@ part does.
 - GitHub data comes from one read-only query through the `gh` command, which the
   user approved at every 2 minutes. Ask before sending GitHub anything else.
 - `cast.ts` is a separate program (`bun run cast`) that keeps a screen on each TV in
-  `cast.toml`. Each TV gets its own headless Chrome (`headless.ts`), all using the one
-  server. `chromecast.ts` only asks a Chromecast what it's showing, and
-  `keep-casting.ts` decides when to cast. It must never take over a TV that's in use.
+  `cast.toml`. `keep-casting.ts` decides when to cast, and must never take over a TV
+  that's in use. `dashcast.ts` has the Chromecast open the page itself, and
+  `headless.ts` casts it from a headless Chrome instead. All TVs use the one server.
+- With DashCast, `relay.ts` passes pages on to the Chromecasts. It's the only part that
+  listens on the network, which the user approved for listed Chromecasts only. Keep
+  its checks: the caller's address, `GET` only, and the origin on `/ws`.
+- Pages must work in the Chromecast's own browser. A Chromecast Ultra has Chrome 90, and
+  a 1280x720 page drawn at 1.5x, so 1920x1080 pixels.
 - Headless Chrome needs `--screen-info` to cast at full size. Without it the video is
   800x450, however big the page is, and a screenshot doesn't show that.
 - End a cast by closing its Chrome, never with `Cast.stopCasting`. That closes
@@ -60,12 +65,11 @@ part does.
 
 - A 1080p TV with a Chromecast, seen from a few feet away, so small, data-dense
   layouts are fine.
-- The page gets there by casting a Chrome tab from a PC. That was measured
-  at under 2% of total CPU and under 1 Mbps. The tab never gets clicks or key
-  presses from the TV, so a screen must work without any input.
-- Not tried: having the Chromecast load the page itself with `catt`. It
-  reportedly renders at 1280x720, and the server would have to accept
-  connections from the network.
+- `bun run cast` gets the page there, usually by having the Chromecast open it. The page
+  never gets clicks or key presses from the TV, so a screen must work without any
+  input.
+- Memory on the user's PC is tight. Showing Glance took about 250 MB with headless
+  Chrome, and no browser at all with DashCast.
 
 ## Checking a change
 
