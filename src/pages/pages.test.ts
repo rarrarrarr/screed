@@ -96,6 +96,12 @@ const layoutProblems = () =>
     // These may end in "…" when they're too long.
     const mayShorten = ".name, .branch, .subject";
 
+    // They're in a row, so one that's lower has text above it that wrapped.
+    const tops = [...document.querySelectorAll(".chart")].map((chart) =>
+      Math.round(chart.getBoundingClientRect().top),
+    );
+    if (new Set(tops).size > 1) problems.push(`charts out of line: ${tops}`);
+
     for (const panel of document.querySelectorAll(".panel")) {
       const outer = panel.getBoundingClientRect();
       if (outer.bottom > innerHeight + 1 || outer.right > innerWidth + 1) {
@@ -176,11 +182,14 @@ const makeState = (more: Partial<State> = {}): State => ({
   weatherSetUp: true,
   pc: {
     cpuPercent: 28.6,
+    gpuPercent: 6.7,
     ramUsedGB: 13.21,
     ramTotalGB: 15.8,
     disk: "C:",
     diskFreeGB: 353.7,
     diskTotalGB: 931.5,
+    network: { downMbps: 12.34, upMbps: 0.3404 },
+    uptimeSeconds: (3 * DAY + 4 * HOUR + 12 * MINUTE) / 1000,
   },
   pcHistory: [],
   ...more,
@@ -227,12 +236,18 @@ const crowdedState = (active: number, quiet: number) => {
     }),
     pc: {
       cpuPercent: 100,
+      gpuPercent: 100,
       ramUsedGB: 127.9,
       ramTotalGB: 128,
       disk: "C:",
       diskFreeGB: 12345,
       diskTotalGB: 20000,
+      network: { downMbps: 999, upMbps: 0.999 },
+      uptimeSeconds: (365 * DAY + 23 * HOUR) / 1000,
     },
+    pcHistory: [
+      { time: Date.now() - HOUR, cpu: 100, ram: 100, down: 999, up: 0.999 },
+    ],
   });
 };
 
@@ -277,8 +292,44 @@ describe("Glance", () => {
     expect(await texts(".stat b")).toEqual([
       "29%",
       "13.2 / 16 GB",
-      "354 GB free",
+      "12 Mbps",
+      "340 Kbps",
     ]);
+    expect(await texts(".more-stats b")).toEqual([
+      "7%",
+      "354 GB free",
+      "3d 4h",
+    ]);
+  });
+
+  test("shows a dash for PC stats that can't be read", async () => {
+    const pc = { ...makeState().pc!, gpuPercent: null, network: null };
+    await show("/", makeState({ pc }));
+    expect(await texts("#gpu, #down, #up")).toEqual(["–", "–", "–"]);
+  });
+
+  test("draws the network up to its busiest 10 minutes, and says how much that is", async () => {
+    const sample = { cpu: 50, ram: 80 };
+    const pcHistory = [
+      // From before the network was recorded.
+      { ...sample, time: Date.now() - 12 * HOUR, down: null, up: null },
+      { ...sample, time: Date.now() - 6 * HOUR, down: 87.2, up: 0 },
+      { ...sample, time: Date.now() - 3 * HOUR, down: 43.6, up: 0 },
+    ];
+    await show("/", makeState({ pcHistory }));
+    expect(await texts("#down-top, #up-top")).toEqual([
+      "peak avg 87 Mbps",
+      "now",
+    ]);
+    const heights = await inPage(() =>
+      [
+        ...document
+          .querySelector("#down-chart")!
+          .getAttribute("d")!
+          .matchAll(/v(-?[\d.]+)h/g),
+      ].map((match) => Math.abs(Number(match[1]))),
+    );
+    expect(heights).toEqual([0, 100, 50]);
   });
 
   test("draws the PC history to scale, with a gap for missing times", async () => {
@@ -287,6 +338,8 @@ describe("Glance", () => {
       time: Date.now() - (144 - i) * 10 * MINUTE,
       cpu: 50,
       ram: 80,
+      down: null,
+      up: null,
     })).filter((_, i) => i < 36 || i >= 108);
     await show("/", makeState({ pcHistory }));
 

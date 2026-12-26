@@ -57,6 +57,22 @@ function renderWeather() {
   el("weather-source").textContent = `Weather data by ${weather.source}`;
 }
 
+/** Such as "340 Kbps", "4.2 Mbps" or "87 Mbps". */
+function speed(mbps: number) {
+  const kbps = Math.round(mbps * 1000);
+  if (kbps < 1000) return `${kbps} Kbps`;
+  if (mbps < 1000) return `${mbps.toFixed(mbps < 9.95 ? 1 : 0)} Mbps`;
+  return `${(mbps / 1000).toFixed(1)} Gbps`;
+}
+
+/** Such as "3d 4h", "4h 12m" or "12m". */
+function duration(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+}
+
 /**
  * One bar per 10 minutes, 144 in all, from 0 to 100%. Times the server was off
  * have no bar, so they show as gaps.
@@ -69,6 +85,24 @@ function bars(history: PcSample[], value: (sample: PcSample) => number) {
       return `M${left} 100v${-Math.min(100, Math.max(0, value(sample)))}h1V100z`;
     })
     .join("");
+}
+
+/**
+ * A network speed has no 100%, so the top of its chart is the busiest 10 minutes of the
+ * day, which is written underneath.
+ */
+function renderSpeed(
+  id: "down" | "up",
+  now: number | undefined,
+  history: PcSample[],
+) {
+  el(id).textContent = now === undefined ? "–" : speed(now);
+  const top = Math.max(0, ...history.map((sample) => sample[id] ?? 0));
+  el(`${id}-chart`).setAttribute(
+    "d",
+    top > 0 ? bars(history, (sample) => ((sample[id] ?? 0) / top) * 100) : "",
+  );
+  el(`${id}-top`).textContent = top > 0 ? `peak avg ${speed(top)}` : "now";
 }
 
 function renderPc(pc: PcStats, history: PcSample[]) {
@@ -84,6 +118,11 @@ function renderPc(pc: PcStats, history: PcSample[]) {
     "d",
     bars(history, (sample) => sample.ram),
   );
+  renderSpeed("down", pc.network?.downMbps, history);
+  renderSpeed("up", pc.network?.upMbps, history);
+  el("gpu").textContent =
+    pc.gpuPercent === null ? "–" : `${Math.round(pc.gpuPercent)}%`;
+  el("uptime").textContent = duration(pc.uptimeSeconds);
   el("disk-label").textContent = pc.disk;
   el("disk").textContent = `${Math.round(pc.diskFreeGB)} GB free`;
   el("disk-meter").style.width =

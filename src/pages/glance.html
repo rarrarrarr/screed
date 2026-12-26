@@ -51,8 +51,29 @@
           <div class="axis"><span>24h ago</span><span>now</span></div>
         </div>
         <div class="stat">
-          <span id="disk-label">Disk</span><b id="disk">–</b>
-          <div class="meter"><i id="disk-meter"></i></div>
+          <span>Down</span><b id="down">–</b>
+          <svg class="chart" viewBox="0 0 144 100" preserveAspectRatio="none">
+            <path id="down-chart" />
+          </svg>
+          <div class="axis">
+            <span>24h ago</span><span id="down-top"></span>
+          </div>
+        </div>
+        <div class="stat">
+          <span>Up</span><b id="up">–</b>
+          <svg class="chart" viewBox="0 0 144 100" preserveAspectRatio="none">
+            <path id="up-chart" />
+          </svg>
+          <div class="axis"><span>24h ago</span><span id="up-top"></span></div>
+        </div>
+        <div class="more-stats">
+          <div><span>GPU</span><b id="gpu">–</b></div>
+          <div>
+            <span id="disk-label">Disk</span>
+            <div class="meter"><i id="disk-meter"></i></div>
+            <b id="disk">–</b>
+          </div>
+          <div><span>PC on for</span><b id="uptime">–</b></div>
         </div>
       </section>
 
