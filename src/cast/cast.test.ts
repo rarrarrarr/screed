@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 const TV = "screed's made-up test TV";
 const id = createHash("sha256").update(TV).digest("hex").slice(0, 12);
-const sessionFile = resolve(import.meta.dir, "../../.cast", `${id}.session`);
 
 /**
  * Loaded before cast.ts, in place of the parts that talk to a Chromecast. This one is
  * on this PC, and prints what happens to it.
  */
 const FAKES = `
+  import { existsSync } from "node:fs";
   let session = null;
   const fakes = {
     chromecast: {
@@ -29,6 +29,8 @@ const FAKES = `
       async closeOnChromecast(address, closing) {
         if (closing !== session) return;
         session = null;
+        const hasStatus = existsSync(process.env.CAST_FOLDER + "/status.json");
+        console.log("Status file:", hasStatus ? "there" : "gone");
         console.log("TV: page closed");
       },
     },
@@ -45,11 +47,15 @@ const FAKES = `
 `;
 
 let folder: string;
+let sessionFile: string;
+let statusFile: string;
 let server: Bun.Server<undefined>;
 let program: ReturnType<typeof run> | undefined;
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), "screed-"));
+  sessionFile = join(folder, "files", `${id}.session`);
+  statusFile = join(folder, "files", "status.json");
   await Bun.write(join(folder, "fakes.ts"), FAKES);
   await Bun.write(join(folder, "cast.toml"), `[[tv]]\nname = "${TV}"\n`);
   server = Bun.serve({
@@ -62,7 +68,6 @@ afterEach(async () => {
   program?.kill();
   await program?.exited;
   await server.stop(true);
-  await rm(sessionFile, { force: true });
   await rm(folder, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -74,6 +79,7 @@ function run(...flags: string[]) {
       env: {
         ...process.env,
         CAST_FILE: join(folder, "cast.toml"),
+        CAST_FOLDER: join(folder, "files"),
         CAST_PORT: "0",
         LOG_FOLDER: "",
         PORT: String(server.port),
@@ -126,4 +132,36 @@ test("without the flag, closing standard input does nothing", async () => {
   await Bun.sleep(1_000);
   expect(program.exitCode).toBeNull();
   expect(await Bun.file(sessionFile).exists()).toBe(true);
+}, 20_000);
+
+test("says how the TV is doing in a file, until it's told to stop", async () => {
+  // As if the last one was killed.
+  await Bun.write(statusFile, "old");
+  program = run("--stop-with-stdin");
+  const reader = program.stdout.getReader();
+  await readUntil(reader, "Casting.");
+  await Bun.sleep(500);
+  expect(await Bun.file(statusFile).json()).toEqual({
+    tvs: [{ name: TV, state: "casting", text: "Casting." }],
+  });
+
+  await program.stdin.end();
+  // Gone before the page is, because closing that takes a while.
+  expect(await readUntil(reader, "TV: page closed")).toContain(
+    "Status file: gone",
+  );
+  expect(await program.exited).toBe(0);
+  expect(await readdir(join(folder, "files"))).toEqual([]);
+}, 20_000);
+
+test("casts even if it can't write the status file", async () => {
+  await mkdir(statusFile, { recursive: true }); // A folder is in the way.
+  program = run("--stop-with-stdin");
+  const reader = program.stdout.getReader();
+  expect(await readUntil(reader, "Casting.")).toContain("TV: page opened");
+  await program.stdin.end();
+  expect(await readUntil(reader, "TV: page closed")).toContain(
+    "TV: page closed",
+  );
+  expect(await program.exited).toBe(0);
 }, 20_000);
