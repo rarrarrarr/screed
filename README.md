@@ -139,6 +139,18 @@ sharing them.
   with changes or unpushed commits (↑) are listed first. Read-only, and it never
   fetches, so ↑ and ↓ are as of each repo's last fetch. A branch with no
   upstream is not counted as ahead.
+- **Pull requests:** listed above the repos when there are any to show, up to 8, with
+  the most pressing first. Each says what it needs:
+  - **has conflicts** or **checks failing**
+  - **changes requested**, on one of yours
+  - **needs review**, when the repo requires one and it isn't yours
+  - **needs updating**, when it must catch up with the default branch first
+  - **ready to merge**
+  - **checks running**, when it needs nothing until they finish
+
+  Drafts are left out, and so are ones waiting for someone else. Only the 20 most
+  recently updated in each repo are looked at, and only in repos you can push to. The
+  data is the same as Dev wall's, and it's marked when it's more than 7 minutes old.
 
 ## Dev wall
 
@@ -150,6 +162,9 @@ sharing them.
   default branch, not about what's on this PC. This is read-only, and uses the
   login of the [GitHub CLI](https://cli.github.com/). Without `gh`, the cards
   show only what git knows. Old data is marked after 7 minutes.
+- **The most pressing pull request** in each repo is shown too, with what it needs, as
+  on Glance. "+2" after it means there are two more like that. "3 PRs" counts every open
+  one, drafts included.
 - **Clock and weather** are the same as on Glance.
 
 The server listens on this PC only. `bun run cast` passes pages on to your Chromecasts.

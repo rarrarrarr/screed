@@ -1,4 +1,4 @@
-import type { GitHub, GitHubRepo } from "../types";
+import type { GitHub, GitHubRepo, PullRequest } from "../types";
 
 const TIMEOUT_MS = 20_000;
 
@@ -17,18 +17,37 @@ export function buildQuery(names: string[]) {
   const repos = names.map((full, i) => {
     const [owner, name] = full.split("/");
     return `r${i}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {
-      pullRequests(states: OPEN) { totalCount }
+      viewerPermission
+      pullRequests(states: OPEN, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) {
+        totalCount
+        nodes {
+          number title isDraft viewerDidAuthor mergeable mergeStateStatus reviewDecision
+          statusCheckRollup { state }
+        }
+      }
       defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } }
     }`;
   });
   return `query { ${repos.join("\n")} }`;
 }
 
+type PullReply = {
+  number: number;
+  title: string;
+  isDraft: boolean;
+  viewerDidAuthor: boolean;
+  mergeable: string;
+  mergeStateStatus: string;
+  reviewDecision: string | null;
+  statusCheckRollup: { state: string } | null;
+};
+
 type Reply = {
   data?: Record<
     string,
     {
-      pullRequests: { totalCount: number };
+      viewerPermission: string | null;
+      pullRequests: { totalCount: number; nodes: PullReply[] };
       defaultBranchRef: {
         target: { statusCheckRollup?: { state: string } | null };
       } | null;
@@ -44,6 +63,29 @@ const CHECKS: Record<string, GitHubRepo["checks"]> = {
   EXPECTED: "running",
 };
 
+/** In other repos, such as a clone of someone's project, they're not ours to merge. */
+const CAN_PUSH = ["ADMIN", "MAINTAIN", "WRITE"];
+
+/** Null for a draft, or if it's someone else's turn. */
+export function pullStatus(pull: PullReply): PullRequest["status"] | null {
+  if (pull.isDraft) return null;
+  if (pull.mergeable === "CONFLICTING") return "conflicts";
+  const state = pull.statusCheckRollup?.state;
+  const checks = state ? CHECKS[state] : undefined;
+  if (checks === "failing") return "failing";
+  const changes = pull.reviewDecision === "CHANGES_REQUESTED";
+  if (changes && pull.viewerDidAuthor) return "changes";
+  if (checks === "running") return "running";
+  if (changes) return null;
+  if (pull.reviewDecision === "REVIEW_REQUIRED")
+    return pull.viewerDidAuthor ? null : "review";
+  if (pull.mergeStateStatus === "BEHIND") return "update";
+  // GitHub works this out only when asked, so it can be UNKNOWN until the next refresh.
+  return ["CLEAN", "HAS_HOOKS"].includes(pull.mergeStateStatus)
+    ? "ready"
+    : null;
+}
+
 /** Repos that GitHub couldn't find, or that the login can't see, are left out. */
 export function readReply(names: string[], reply: Reply): GitHub["repos"] {
   const repos: GitHub["repos"] = {};
@@ -53,6 +95,14 @@ export function readReply(names: string[], reply: Reply): GitHub["repos"] {
     const state = repo.defaultBranchRef?.target.statusCheckRollup?.state;
     repos[name] = {
       openPRs: repo.pullRequests.totalCount,
+      pulls: CAN_PUSH.includes(repo.viewerPermission ?? "")
+        ? repo.pullRequests.nodes.flatMap((pull) => {
+            const status = pullStatus(pull);
+            return status
+              ? [{ number: pull.number, title: pull.title, status }]
+              : [];
+          })
+        : [],
       checks: (state && CHECKS[state]) || null,
     };
   });

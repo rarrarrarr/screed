@@ -227,7 +227,8 @@ main {
   --row: calc(min(4, 42 / var(--rows, 1)) * var(--u));
 }
 
-.repo {
+.repo,
+.pull {
   display: flex;
   align-items: center;
   gap: calc(0.35 * var(--row));
@@ -245,7 +246,8 @@ main {
 }
 
 /* The name keeps its full width for longer than the branch does. */
-.repo .name {
+.repo .name,
+.pull .name {
   flex: 0 1 auto;
   font-weight: 600;
 }
@@ -254,6 +256,12 @@ main {
   flex: 1 3 0;
   font-size: 0.8em;
   color: var(--muted);
+}
+
+.status {
+  flex: none;
+  font-size: 0.8em;
+  font-weight: 600;
 }
 
 .repo .arrows,
@@ -276,6 +284,7 @@ main {
 }
 
 .divider {
+  justify-content: space-between;
   border-top: 1px solid var(--line);
   font-size: calc(0.38 * var(--row));
   color: var(--muted);

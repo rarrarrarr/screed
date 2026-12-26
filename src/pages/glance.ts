@@ -2,14 +2,26 @@ import {
   connect,
   degrees,
   el,
+  isGitHubOld,
   isOld,
   make,
   startClock,
   timeFormat,
 } from "./page";
-import type { PcSample, PcStats, Repo, Repos, State, Weather } from "../types";
+import { allPulls, statusClass, statusText } from "./pulls";
+import type {
+  GitHub,
+  PcSample,
+  PcStats,
+  Repo,
+  Repos,
+  State,
+  Weather,
+} from "../types";
 
 const HOURS_SHOWN = 10;
+/** More than this would leave too little room for the repos. */
+const MAX_PULLS = 8;
 const TEN_MINUTES = 10 * 60_000;
 
 const hourFormat = new Intl.DateTimeFormat("en-US", {
@@ -129,7 +141,39 @@ function renderPc(pc: PcStats, history: PcSample[]) {
     `${(1 - pc.diskFreeGB / pc.diskTotalGB) * 100}%`;
 }
 
-function renderRepos({ ok, failed }: Repos) {
+/** A heading and a row for each. Nothing if there are none, unless the data is old. */
+function pullRows(repos: Repo[], gitHub: GitHub | null) {
+  const pulls = allPulls(repos, gitHub);
+  const old = gitHub !== null && isGitHubOld(gitHub);
+  if (pulls.length === 0 && !old) return { headings: [], rows: [] };
+  const hidden = pulls.length - MAX_PULLS;
+  return {
+    headings: [
+      make("divider", "", [
+        make("", `Pull requests${hidden > 0 ? ` · ${hidden} more` : ""}`),
+        ...(old
+          ? [
+              make(
+                "attention",
+                `Old GitHub data, from ${timeFormat.format(gitHub.fetchedAt)}`,
+              ),
+            ]
+          : []),
+      ]),
+    ],
+    rows: pulls
+      .slice(0, MAX_PULLS)
+      .map(({ repo, pull }) =>
+        make("pull", "", [
+          make("name", repo),
+          make("branch", `#${pull.number} ${pull.title}`),
+          make(`status ${statusClass(pull)}`, statusText(pull)),
+        ]),
+      ),
+  };
+}
+
+function renderRepos({ ok, failed }: Repos, gitHub: GitHub | null) {
   const needsAttention = (repo: Repo) => repo.changes > 0 || repo.ahead > 0;
   const byName = (a: Repo, b: Repo) => a.name.localeCompare(b.name);
   const busy = ok
@@ -174,7 +218,16 @@ function renderRepos({ ok, failed }: Repos) {
     ]);
   });
 
+  const pulls = pullRows(ok, gitHub);
+  // Without pull requests above them, these rows need no heading.
+  const rowsHeading =
+    pulls.headings.length > 0 && rows.length > 0
+      ? [make("divider", "Changed or ahead")]
+      : [];
   el("repo-list").replaceChildren(
+    ...pulls.headings,
+    ...pulls.rows,
+    ...rowsHeading,
     ...rows,
     ...(clean.length > 0
       ? [make("divider", "Clean"), make("clean", "", cleanCells)]
@@ -182,9 +235,10 @@ function renderRepos({ ok, failed }: Repos) {
   );
   // Height of the list in full-size rows. The CSS shrinks the rows to fit it.
   const cleanRows = clean.length > 0 ? 1 + Math.ceil(clean.length / 2) : 0;
+  const smallRows = pulls.headings.length + rowsHeading.length + cleanRows;
   el("repo-list").style.setProperty(
     "--rows",
-    String(rows.length + cleanRows * 0.8),
+    String(pulls.rows.length + rows.length + smallRows * 0.8),
   );
 }
 
@@ -193,10 +247,10 @@ function render(state: State) {
   if (!state.weatherSetUp) el("summary").textContent = "Set WEATHER_LOCATION";
   renderWeather();
   if (state.pc) renderPc(state.pc, state.pcHistory);
-  if (state.repos) renderRepos(state.repos);
+  if (state.repos) renderRepos(state.repos, state.gitHub);
 }
 
 // Redrawing the weather every minute drops hours that have passed and notices an
 // old forecast, even when the server has stopped.
 startClock(renderWeather);
-connect(render, "Reconnecting, repos and PC stats may be old");
+connect(render, "Reconnecting, repos, PRs and PC stats may be old");

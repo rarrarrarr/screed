@@ -10,6 +10,8 @@
   --text: #f3f6fb;
   --muted: #a3b0c4;
   --attention: #ffc14d;
+  --failing: #ff8077;
+  --ready: #6fd694;
 }
 
 * {
@@ -50,6 +52,18 @@ main {
 
 .attention {
   color: var(--attention);
+}
+
+.failing {
+  color: var(--failing);
+}
+
+.ready {
+  color: var(--ready);
+}
+
+.running {
+  color: var(--muted);
 }
 
 .time {

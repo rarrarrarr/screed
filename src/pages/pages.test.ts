@@ -9,7 +9,7 @@ import {
   test,
 } from "bun:test";
 import glance from "./glance.html";
-import type { Repo, State, Weather } from "../types";
+import type { PullRequest, Repo, State, Weather } from "../types";
 import wall from "./wall.html";
 
 // Starting a browser can take a few seconds on a busy PC.
@@ -94,7 +94,7 @@ const layoutProblems = () =>
     document.body.style.fontFamily = '"Segoe UI", Arial';
     const problems: string[] = [];
     // These may end in "…" when they're too long.
-    const mayShorten = ".name, .branch, .subject";
+    const mayShorten = ".name, .branch, .subject, .pull-status";
 
     // They're in a row, so one that's lower has text above it that wrapped.
     const tops = [...document.querySelectorAll(".chart")].map((chart) =>
@@ -154,6 +154,12 @@ const repo = (name: string, more: Partial<Repo> = {}): Repo => ({
   gitHubName: `someone/${name}`,
   ...more,
 });
+
+const pull = (
+  number: number,
+  status: PullRequest["status"],
+  title = `Change ${number}`,
+): PullRequest => ({ number, title, status });
 
 const weather = (more: Partial<Weather> = {}): Weather => ({
   source: "Example Weather",
@@ -221,7 +227,13 @@ const crowdedState = (active: number, quiet: number) => {
       repos: Object.fromEntries(
         ok.map((_, i) => [
           `someone/${i}`,
-          { openPRs: 12, checks: "failing" as const },
+          {
+            openPRs: 12,
+            pulls: Array.from({ length: 12 }, (_, n) =>
+              pull(12345 + n, "changes", "A long title ".repeat(20)),
+            ),
+            checks: "failing" as const,
+          },
         ]),
       ),
     },
@@ -382,6 +394,80 @@ describe("Glance", () => {
       "unpushedmain↑3",
     ]);
     expect(await texts(".clean-repo")).toEqual(["clean-atry-it ↓2", "clean-b"]);
+    expect(await texts(".divider")).toEqual(["Clean"]);
+  });
+
+  test("lists pull requests, most pressing first", async () => {
+    const ok = [repo("alpha", { changes: 1 }), repo("beta")];
+    const gitHub = {
+      fetchedAt: Date.now(),
+      repos: {
+        "someone/alpha": {
+          openPRs: 9,
+          pulls: [
+            pull(12, "running"),
+            pull(11, "running"),
+            pull(10, "running"),
+            pull(9, "ready"),
+            pull(8, "ready"),
+            pull(7, "update"),
+            pull(6, "review"),
+            pull(5, "changes"),
+          ],
+          checks: null,
+        },
+        "someone/beta": {
+          openPRs: 2,
+          pulls: [pull(4, "failing", "Use <b>bold</b>"), pull(3, "conflicts")],
+          checks: null,
+        },
+      },
+    };
+    await show("/", makeState({ repos: { ok, failed: [] }, gitHub }));
+    expect(await texts(".divider")).toEqual([
+      "Pull requests · 2 more",
+      "Changed or ahead",
+      "Clean",
+    ]);
+    expect(await texts(".pull")).toEqual([
+      "beta#3 Change 3has conflicts",
+      "beta#4 Use <b>bold</b>checks failing",
+      "alpha#5 Change 5changes requested",
+      "alpha#6 Change 6needs review",
+      "alpha#7 Change 7needs updating",
+      "alpha#8 Change 8ready to merge",
+      "alpha#9 Change 9ready to merge",
+      "alpha#10 Change 10checks running",
+    ]);
+    expect(await texts(".pull b")).toEqual([]);
+  });
+
+  test("shows pull requests whose checks are running, below the others", async () => {
+    const pulls = [pull(1, "running"), pull(2, "ready")];
+    const gitHub = {
+      fetchedAt: Date.now(),
+      repos: { "someone/alpha": { openPRs: 2, pulls, checks: null } },
+    };
+    await show("/", makeState({ gitHub }));
+    expect(await texts(".pull")).toEqual([
+      "alpha#2 Change 2ready to merge",
+      "alpha#1 Change 1checks running",
+    ]);
+
+    gitHub.repos["someone/alpha"].pulls = [pull(1, "running")];
+    await show("/wall", makeState({ gitHub }));
+    expect(await texts(".card .pull")).toEqual(["#1 checks running"]);
+  });
+
+  test("marks old GitHub data, even with no pull requests to show", async () => {
+    await show("/", makeState());
+    expect(await texts(".divider")).toEqual(["Clean"]);
+
+    const gitHub = { fetchedAt: Date.now() - 8 * MINUTE, repos: {} };
+    await show("/", makeState({ gitHub }));
+    expect(await texts(".divider .attention")).toEqual([
+      expect.stringMatching(/^Old GitHub data, from \d+:\d\d\s[AP]M$/),
+    ]);
   });
 });
 
@@ -405,8 +491,8 @@ describe("Dev wall", () => {
         gitHub: {
           fetchedAt: Date.now(),
           repos: {
-            "someone/newest": { openPRs: 1, checks: "failing" },
-            "someone/older": { openPRs: 0, checks: "passing" },
+            "someone/newest": { openPRs: 1, pulls: [], checks: "failing" },
+            "someone/older": { openPRs: 0, pulls: [], checks: "passing" },
           },
         },
       }),
@@ -424,6 +510,30 @@ describe("Dev wall", () => {
       "brokencan't read",
       "quiet2 changes",
     ]);
+  });
+
+  test("shows the most pressing pull request of each repo", async () => {
+    const quiet = { time: Date.now() - 15 * DAY, subject: "Long ago" };
+    const ok = [repo("active"), repo("quiet", { lastCommit: quiet })];
+    const gitHub = {
+      fetchedAt: Date.now(),
+      repos: {
+        "someone/active": {
+          openPRs: 3,
+          pulls: [pull(7, "ready"), pull(8, "failing")],
+          checks: "passing" as const,
+        },
+        "someone/quiet": {
+          openPRs: 1,
+          pulls: [pull(2, "ready")],
+          checks: null,
+        },
+      },
+    };
+    await show("/wall", makeState({ repos: { ok, failed: [] }, gitHub }));
+    expect(await texts(".card .pull")).toEqual(["#8 checks failing+1"]);
+    expect(await texts(".card .foot")).toEqual(["2h ago3 PRs✓ passing"]);
+    expect(await texts(".quiet-repo")).toEqual(["quiet#2 ready to merge"]);
   });
 
   test("shows HTML in a commit message as text", async () => {
@@ -480,6 +590,7 @@ describe.each(["/", "/wall"] as const)("%s", (path) => {
       for (const next of [
         makeState({ repos: { ok: [], failed: [] } }),
         makeState(),
+        crowdedState(7, 4), // the most cards in 2 rows
         crowdedState(8, 4),
         // More long names than this don't fit under 14 cards on Dev wall.
         crowdedState(14, 6),
