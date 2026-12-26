@@ -1,4 +1,5 @@
-// Keeps a screen on each TV in cast.toml, until you press Ctrl+C.
+// Keeps a screen on each TV in cast.toml, until you press Ctrl+C. With
+// --stop-with-stdin, closing its standard input stops it too.
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -25,7 +26,7 @@ const stopping = new AbortController();
 const { signal } = stopping;
 const relay = createRelay(SERVER, Number(process.env.CAST_PORT ?? 4399));
 
-/** Waits for `done`, but not after Ctrl+C. */
+/** Waits for `done`, but not after being told to stop. */
 async function appears(done: () => Promise<boolean> | boolean) {
   const giveUpAt = Date.now() + APPEAR_MS;
   while (!signal.aborted && Date.now() < giveUpAt) {
@@ -145,12 +146,19 @@ try {
   process.exit(1);
 }
 
+function stopAll() {
+  if (!signal.aborted) log.info("Stopping the casts.");
+  stopping.abort();
+}
+
 mkdirSync(FILES, { recursive: true });
 for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
-  process.on(name, () => {
-    if (!signal.aborted) log.info("Stopping the casts.");
-    stopping.abort();
-  });
+  process.on(name, stopAll);
+}
+if (process.argv.includes("--stop-with-stdin")) {
+  // For a program that runs this with no terminal. On Windows it can't easily send
+  // Ctrl+C, and its end of the pipe closes even if it crashes.
+  process.stdin.on("end", stopAll).on("error", stopAll).resume();
 }
 await Promise.all(tvs.map(watch));
 await relay.stop();

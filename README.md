@@ -31,10 +31,22 @@ share one server.
   a minute.
 - **Casting can turn a TV on,** and a Chromecast doesn't say whether its TV is off.
   To keep a dropped cast from turning yours on at night, set `quiet` hours for it.
-  A cast that's already running carries on, and one that you start yourself starts
-  straight away. One that dropped starts again when the quiet hours end.
+  A cast that's already running carries on. One that dropped starts again when the
+  quiet hours end.
+- **Running it in quiet hours** still casts, because you've just asked for it. If the
+  Chromecast can't be found yet, or a try fails, it keeps trying. Once the first cast
+  has started, or the TV turns out to be in use, quiet hours apply.
 - It keeps its files in `.cast`, which git ignores. It's safe to delete while this is
   stopped.
+
+To run it from another program, with no terminal, add `--stop-with-stdin` and give it a
+pipe as its standard input:
+
+    bun run cast --stop-with-stdin
+
+Closing the pipe then stops it just as Ctrl+C does, and takes the page off the TV. That
+also happens if the other program crashes. Killing `cast` instead leaves the page on the
+TV. Without the flag, it ignores standard input.
 
 There are two ways to show a page, set by `via`:
 

@@ -18,7 +18,8 @@ export type Cast = {
 
 /**
  * Decides when to cast to one TV: straight away if it's idle, and again whenever
- * it has been idle for a minute, except in quiet hours. It never takes over from
+ * it has been idle for a minute, except in quiet hours. Those don't count until the
+ * first cast starts or something else is on the TV. It never takes over from
  * something else.
  */
 export function createKeeper(tv: {
@@ -32,7 +33,9 @@ export function createKeeper(tv: {
   let idleSince: number | null = null;
   let wait = 0; // The first cast doesn't wait.
   let misses = 0;
-  let first = true;
+  // Someone has just run this, so they want a cast now, even in quiet hours. That
+  // lasts until they get one, or the TV turns out to be in use.
+  let asked = true;
   let lastLog = "";
 
   /** Says each thing once, and not again until something else happens. */
@@ -57,9 +60,6 @@ export function createKeeper(tv: {
   return {
     /** Looks at the TV once, and starts or cleans up after a cast if needed. */
     async check(now: number) {
-      // Someone has just run this, so they want a cast now, even in quiet hours.
-      const asked = first;
-      first = false;
       const showing = await tv.ask();
       misses = showing ? 0 : misses + 1;
 
@@ -82,6 +82,7 @@ export function createKeeper(tv: {
         return;
       }
       if (!showing.idle) {
+        asked = false;
         idleSince = null;
         wait = IDLE_MS;
         log(`Showing ${showing.app}. Waiting until it's idle.`);
@@ -95,6 +96,7 @@ export function createKeeper(tv: {
       }
       try {
         cast = await tv.start();
+        asked = false;
         startedAt = now;
         log("Casting.");
       } catch (error) {

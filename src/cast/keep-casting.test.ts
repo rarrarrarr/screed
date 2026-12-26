@@ -139,6 +139,59 @@ test("starts in quiet hours if someone has just run it", async () => {
   expect(starts).toBe(1);
 });
 
+test("starts in quiet hours once the Chromecast is found", async () => {
+  quiet = true;
+  showing = null;
+  await pass(5 * IDLE_MS);
+  expect(starts).toBe(0);
+  showing = IDLE;
+  await pass(10_000);
+  expect(starts).toBe(1);
+});
+
+test("tries again in quiet hours if the first try fails", async () => {
+  quiet = true;
+  works = false;
+  await pass(10_000);
+  expect(starts).toBe(1);
+  works = true;
+  await pass(2 * IDLE_MS);
+  expect(starts).toBe(2);
+  expect(logs).toEqual(["Couldn't cast: no", "Casting."]);
+});
+
+test("waits for quiet hours to end if the TV was in use at first", async () => {
+  quiet = true;
+  showing = VIDEO;
+  await pass(10_000);
+  showing = IDLE;
+  await pass(60 * IDLE_MS);
+  expect(starts).toBe(0);
+  quiet = false;
+  await pass(10_000);
+  expect(starts).toBe(1);
+});
+
+test("waits for quiet hours to end if the TV is used after a failed try", async () => {
+  quiet = true;
+  works = false;
+  await pass(10_000);
+  works = true;
+  showing = VIDEO;
+  await pass(10_000);
+  showing = IDLE;
+  await pass(60 * IDLE_MS);
+  expect(starts).toBe(1);
+});
+
+test("obeys quiet hours after the first cast, even one that ends at once", async () => {
+  quiet = true;
+  await pass(10_000);
+  showing = IDLE;
+  await pass(60 * IDLE_MS);
+  expect([starts, stops]).toEqual([1, 1]);
+});
+
 test("stops the cast when told to", async () => {
   await pass(IDLE_MS);
   await keeper.stop();
