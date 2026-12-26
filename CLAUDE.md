@@ -38,6 +38,16 @@ part does.
   should set `HISTORY_FILE` to `:memory:`, so it doesn't write to the real one.
 - GitHub data comes from one read-only query through the `gh` command, which the
   user approved at every 2 minutes. Ask before sending GitHub anything else.
+- `cast.ts` is a separate program (`bun run cast`) that keeps a screen on each TV in
+  `cast.toml`. Each TV gets its own headless Chrome (`headless.ts`), all using the one
+  server. `chromecast.ts` only asks a Chromecast what it's showing, and
+  `keep-casting.ts` decides when to cast. It must never take over a TV that's in use.
+- Headless Chrome needs `--screen-info` to cast at full size. Without it the video is
+  800x450, however big the page is, and a screenshot doesn't show that.
+- End a cast by closing its Chrome, never with `Cast.stopCasting`. That closes
+  whatever is on the TV, even a video someone has just started.
+- Starting a cast can turn the TV on, and the Chromecast's status is the same with the
+  TV on or off (checked on a Chromecast Ultra). That's what `quiet` hours are for.
 - The clock runs in the page, so it keeps going if the server stops.
 - Sizes in the CSS are multiples of `--u`, 1% of the width of the largest
   16:9 box that fits the window (19.2px at 1920x1080). Don't use fixed px: a
