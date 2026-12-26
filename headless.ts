@@ -42,12 +42,12 @@ async function openDevTools(url: string, onEvent: (event: Message) => void) {
     ws.onopen = () => resolve();
     ws.onerror = () => reject(new Error("Chrome refused the connection"));
   });
-  const waiting = new Map<number, (reply: Message) => void>();
+  const waiting = new Map<number, { answer: (reply: Message) => void }>();
   let lastId = 0;
   ws.onmessage = (event) => {
     const message: Message = JSON.parse(String(event.data));
     if (message.id === undefined) return onEvent(message);
-    waiting.get(message.id)?.(message);
+    waiting.get(message.id)?.answer(message);
     waiting.delete(message.id);
   };
   return {
@@ -59,10 +59,12 @@ async function openDevTools(url: string, onEvent: (event: Message) => void) {
           waiting.delete(id);
           reject(new Error(`Chrome didn't answer ${method}`));
         }, COMMAND_MS);
-        waiting.set(id, ({ error, result }) => {
-          clearTimeout(timer);
-          if (error) reject(new Error(`${method}: ${error.message}`));
-          else resolve(result ?? {});
+        waiting.set(id, {
+          answer({ error, result }) {
+            clearTimeout(timer);
+            if (error) reject(new Error(`${method}: ${error.message}`));
+            else resolve(result ?? {});
+          },
         });
         ws.send(JSON.stringify({ id, method, params }));
       }),
