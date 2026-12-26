@@ -60,6 +60,18 @@ Defender Firewall. This, in PowerShell as administrator, lets in one Chromecast:
     New-NetFirewallRule -DisplayName 'screed' -Direction Inbound -Action Allow `
       -Protocol TCP -LocalPort 4399 -Profile Private -RemoteAddress <its address>
 
+## Logs
+
+Both programs write what they show in the terminal to `logs` in this folder too, in a
+file for each day: `server-<date>.log` and `cast-<date>.log`. To follow one in
+PowerShell:
+
+    Get-Content logs\cast-2026-01-31.log -Wait -Tail 50
+
+Each program deletes its own files after 7 days. Git ignores the folder, and it's safe
+to delete. The logs can name your repos, folders and TVs, so read them before
+sharing them.
+
 ## Glance screen
 
 - **Clock:** runs in the page.
@@ -103,6 +115,8 @@ which git ignores.
 - `PORT`: 4321 unless set.
 - `HISTORY_FILE`: where to keep the PC stats. `history.sqlite` in this folder unless
   set.
+- `LOG_FOLDER`: where to keep the logs. `logs` in this folder unless set. If it's set to
+  nothing (`LOG_FOLDER=`), there are no files.
 - `CAST_FILE`: the list of TVs for `bun run cast`. `cast.toml` in this folder unless
   set.
 - `CAST_PORT`: where Chromecasts connect to `bun run cast`. 4399 unless set.

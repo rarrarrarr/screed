@@ -3,10 +3,13 @@ import { readRepos } from "./git";
 import { fetchGitHub } from "./github";
 import glance from "../pages/glance.html";
 import { openHistory } from "./history";
+import { log, startLog } from "../log";
 import { readPcStats } from "./pc";
 import type { State } from "../types";
 import wall from "../pages/wall.html";
 import { fetchWeather } from "./weather";
+
+startLog("server");
 
 /** The top folder of the project, where settings and data are kept. */
 const PROJECT = resolve(import.meta.dir, "../..");
@@ -71,7 +74,7 @@ async function keepFresh(
     await refresh();
     server.publish("state", JSON.stringify(state));
   } catch (error) {
-    console.error("Refresh failed:", error);
+    log.error("Refresh failed:", error);
     wait = retryMs;
   }
   // Scheduled after the work finishes, so slow refreshes never pile up.
@@ -97,7 +100,7 @@ try {
   history = openHistory(HISTORY_FILE);
   state.pcHistory = history.last24Hours(Date.now());
 } catch (error) {
-  console.error(`No PC history: can't use ${HISTORY_FILE}:`, error);
+  log.error(`No PC history: can't use ${HISTORY_FILE}:`, error);
 }
 
 keepFresh(async () => {
@@ -111,7 +114,7 @@ keepFresh(async () => {
     history.save(now, pc.cpuPercent, (pc.ramUsedGB / pc.ramTotalGB) * 100);
     state.pcHistory = history.last24Hours(now);
   } catch (error) {
-    console.error("Saving PC history failed:", error);
+    log.error("Saving PC history failed:", error);
   }
 }, PC_REFRESH_MS);
 
@@ -125,8 +128,8 @@ if (state.weatherSetUp) {
     WEATHER_RETRY_MS,
   );
 } else {
-  console.warn("No weather: WEATHER_LOCATION is not set. See README.md.");
+  log.warn("No weather: WEATHER_LOCATION is not set. See README.md.");
 }
-console.log(
-  `Glance:   ${server.url}\nDev wall: ${server.url}wall\n(repos in ${REPOS_ROOT})`,
-);
+log.info(`Glance:   ${server.url}`);
+log.info(`Dev wall: ${server.url}wall`);
+log.info(`Repos in: ${REPOS_ROOT}`);
