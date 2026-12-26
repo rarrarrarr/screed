@@ -17,6 +17,7 @@ const start = () =>
       PORT: "0", // any free port
       REPOS_ROOT: root,
       HISTORY_FILE: ":memory:",
+      LOG_FOLDER: "", // no files
       WEATHER_LOCATION: "", // wins over .env, so tests never send a real location
     },
     stdout: "pipe",

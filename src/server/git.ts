@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { gitHubName } from "./github";
+import { log } from "../log";
 import type { Repo, Repos } from "../types";
 
 // Without this, `git status` may take the index lock and get in the way of a
@@ -30,13 +31,13 @@ function readCommit(log: string): Repo["lastCommit"] {
 async function checkRepo(root: string, name: string): Promise<Repo | null> {
   const dir = join(root, name);
   // Both of the others fail harmlessly: with no commits yet, or no remote.
-  const [status, log, remote] = await Promise.all([
+  const [status, commit, remote] = await Promise.all([
     git(dir, "status", "--porcelain=v2", "--branch"),
     git(dir, "log", "-1", "--no-show-signature", "--format=%ct%n%s%n%b"),
     git(dir, "remote", "get-url", "origin"),
   ]);
   if (status.exitCode !== 0) {
-    console.error(
+    log.error(
       `git status failed in ${dir}: ${status.stderr.toString().trim()}`,
     );
     return null;
@@ -54,7 +55,7 @@ async function checkRepo(root: string, name: string): Promise<Repo | null> {
     changes: lines.filter((line) => !line.startsWith("#")).length,
     ahead: Number(ab?.[1] ?? 0),
     behind: Number(ab?.[2] ?? 0),
-    lastCommit: readCommit(log.stdout.toString()),
+    lastCommit: readCommit(commit.stdout.toString()),
     gitHubName: gitHubName(remote.stdout.toString()),
   };
 }

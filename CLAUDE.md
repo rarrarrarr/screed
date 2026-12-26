@@ -26,8 +26,9 @@ part does.
 ## How it fits together
 
 - The code is in `src`: `server` gathers the data, `pages` is what the browser runs, and
-  `cast` is `bun run cast`. The server and the pages share `types.ts`. Tests are next to
-  what they test. Settings and data stay in the top folder, not in `src`.
+  `cast` is `bun run cast`. The server and the pages share `types.ts`, and the server and
+  `cast` share `log.ts`. Tests are next to what they test. Settings and data stay in the
+  top folder, not in `src`.
 - `server.ts` holds one `State` object (`types.ts`) and sends all of it to every
   page, on connect and after each refresh. To add a tile: add a field to
   `State`, refresh it on its own timer, and draw it in `render()` in `glance.ts`
@@ -39,6 +40,10 @@ part does.
   clock and the connection to the server, is in `page.ts` and `base.css`.
 - `history.ts` keeps PC stats in SQLite (`bun:sqlite`). A test copy of the server
   should set `HISTORY_FILE` to `:memory:`, so it doesn't write to the real one.
+- Log with `log` from `log.ts`, not `console`, or it won't be in the files. It leaves out
+  an error's extra fields on purpose: a failed fetch has its address in one, and the
+  weather's address has the location. A test copy of either program should set
+  `LOG_FOLDER` to an empty string, so it doesn't write to the real logs.
 - GitHub data comes from one read-only query through the `gh` command, which the
   user approved at every 2 minutes. Ask before sending GitHub anything else.
 - `cast.ts` is a separate program (`bun run cast`) that keeps a screen on each TV in

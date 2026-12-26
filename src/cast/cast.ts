@@ -8,7 +8,10 @@ import { askShowing, findChromecast } from "./chromecast";
 import { closeOnChromecast, openOnChromecast } from "./dashcast";
 import { openPage } from "./headless";
 import { type Cast, createKeeper } from "./keep-casting";
+import { log, startLog } from "../log";
 import { createRelay } from "./relay";
+
+startLog("cast");
 
 const CHECK_MS = 10_000;
 const APPEAR_MS = 15_000;
@@ -117,14 +120,13 @@ async function watch(tv: Tv) {
     ask,
     start,
     isQuiet: (now) => isQuiet(tv, new Date(now)),
-    log: (text) =>
-      console.log(`${new Date().toLocaleTimeString()}  ${tv.name}: ${text}`),
+    log: (text) => log.info(`${tv.name}: ${text}`),
   });
   while (!signal.aborted) {
     try {
       await keeper.check(Date.now());
     } catch (error) {
-      console.error(`${tv.name}:`, error);
+      log.error(`${tv.name}:`, error);
     }
     for (let i = 0; i < CHECK_MS / 100 && !signal.aborted; i++) {
       await Bun.sleep(100);
@@ -137,15 +139,16 @@ let tvs: Tv[];
 try {
   tvs = readSettings(await Bun.file(SETTINGS_FILE).text(), SERVER);
 } catch (error) {
-  console.error(`Can't use ${SETTINGS_FILE}: ${(error as Error).message}`);
-  console.error("See cast.example.toml.");
+  log.error(
+    `Can't use ${SETTINGS_FILE}: ${(error as Error).message}\nSee cast.example.toml.`,
+  );
   process.exit(1);
 }
 
 mkdirSync(FILES, { recursive: true });
 for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   process.on(name, () => {
-    if (!signal.aborted) console.log("Stopping the casts.");
+    if (!signal.aborted) log.info("Stopping the casts.");
     stopping.abort();
   });
 }

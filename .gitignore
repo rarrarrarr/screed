@@ -5,3 +5,4 @@ CLAUDE.local.md
 history.sqlite*
 cast.toml
 .cast/
+logs/
