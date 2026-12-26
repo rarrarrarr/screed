@@ -3,3 +3,5 @@ node_modules/
 .env.*
 CLAUDE.local.md
 history.sqlite*
+cast.toml
+.cast/

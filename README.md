@@ -11,8 +11,31 @@ formats the files, `bun lint` looks for likely mistakes, `bun check` checks the
 types and `bun test` runs the tests. Some of the tests open the pages in a hidden
 browser, so they need Chrome or Edge.
 
-To put a screen on the TV, open it in Chrome and cast that tab. To switch
-screens, change the address in that tab.
+To put a screen on one TV, open it in Chrome and cast that tab. To switch screens,
+change the address in that tab. For something that looks after itself, or for more
+than one TV, use `bun run cast`.
+
+## Casting to TVs
+
+    bun run cast   # with the server already running in another terminal
+
+This keeps a screen on each TV listed in `cast.toml`, with no Chrome window or tab
+to keep open. Copy `cast.example.toml` to start one. Each TV has its own screen and
+size, and they all share one server. It needs Chrome.
+
+- It starts straight away on a TV whose Chromecast is idle. It never takes over from
+  something else, such as a video. It waits until the Chromecast has been idle for a
+  minute.
+- If a cast drops, it starts again after the same minute. If casts keep failing, it
+  waits longer each time, up to 16 minutes.
+- **To get the TV back**, press Ctrl+C. Stopping the cast from a phone works only for
+  a minute.
+- **Casting can turn a TV on,** and a Chromecast doesn't say whether its TV is off.
+  To keep a dropped cast from turning yours on at night, set `quiet` hours for it.
+  A cast that's already running carries on, and one that you start yourself starts
+  straight away. One that dropped starts again when the quiet hours end.
+- Chrome keeps its files for this in `.cast`, which git ignores. It's safe to delete
+  while this is stopped.
 
 ## Glance screen
 
@@ -57,4 +80,7 @@ which git ignores.
 - `PORT`: 4321 unless set.
 - `HISTORY_FILE`: where to keep the PC stats. `history.sqlite` in this folder unless
   set.
+- `CAST_FILE`: the list of TVs for `bun run cast`. `cast.toml` in this folder unless
+  set.
+- `CHROME_PATH`: which Chrome `bun run cast` uses, if it can't find it.
 - `REPOS_ROOT`: the folder to scan for repos. The parent of this one unless set.
