@@ -11,6 +11,7 @@ test("the example file gives each TV its own screen and size", async () => {
     {
       name: "Living Room TV",
       url: `${SERVER}/`,
+      via: "dashcast",
       width: 1920,
       height: 1080,
       quiet: null,
@@ -18,11 +19,27 @@ test("the example file gives each TV its own screen and size", async () => {
     {
       name: "Office TV",
       url: `${SERVER}/wall`,
-      width: 1280,
-      height: 720,
+      via: "dashcast",
+      width: 1920,
+      height: 1080,
       quiet: { from: 23 * 60, to: 7 * 60 },
     },
+    {
+      name: "Kitchen TV",
+      url: `${SERVER}/`,
+      via: "chrome",
+      width: 1280,
+      height: 720,
+      quiet: null,
+    },
   ]);
+});
+
+test("Chrome can show any page on this PC, because it runs here", () => {
+  const [tv] = read(
+    '[[tv]]\nname = "A"\nvia = "chrome"\nurl = "http://localhost:3000"',
+  );
+  expect(tv?.url).toBe("http://localhost:3000/");
 });
 
 test("a TV can show a page from somewhere else", () => {
@@ -36,7 +53,10 @@ test.each([
   ['[[tv]]\nname = "A"\n[[tv]]\nname = "A"', "listed twice"],
   ['[[tv]]\nname = "A"\nresolution = "1280x720"', '"resolution"'],
   ['[[tv]]\nname = "A"\nurl = "file:///etc/passwd"', "web address"],
-  ['[[tv]]\nname = "A"\nsize = "big"', "size must look like"],
+  ['[[tv]]\nname = "A"\nvia = "chrome"\nsize = "big"', "size must look like"],
+  ['[[tv]]\nname = "A"\nsize = "1280x720"', 'size needs via = "chrome"'],
+  ['[[tv]]\nname = "A"\nvia = "catt"', "via must be"],
+  ['[[tv]]\nname = "A"\nurl = "http://localhost:3000"', "a page on this PC"],
   ['[[tv]]\nname = "A"\nquiet = "11pm-7am"', "quiet must look like"],
   ['[[tv]]\nname = "A"\nquiet = "24:00-07:00"', "quiet must look like"],
 ])("explains what's wrong with %j", (toml, message) => {

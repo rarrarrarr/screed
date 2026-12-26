@@ -11,17 +11,16 @@ formats the files, `bun lint` looks for likely mistakes, `bun check` checks the
 types and `bun test` runs the tests. Some of the tests open the pages in a hidden
 browser, so they need Chrome or Edge.
 
-To put a screen on one TV, open it in Chrome and cast that tab. To switch screens,
-change the address in that tab. For something that looks after itself, or for more
-than one TV, use `bun run cast`.
+To put a screen on a TV, use `bun run cast`. For a quick look, you can also open it
+in Chrome and cast that tab.
 
 ## Casting to TVs
 
     bun run cast   # with the server already running in another terminal
 
-This keeps a screen on each TV listed in `cast.toml`, with no Chrome window or tab
-to keep open. Copy `cast.example.toml` to start one. Each TV has its own screen and
-size, and they all share one server. It needs Chrome.
+This keeps a screen on each TV listed in `cast.toml`, with no window or tab to keep
+open. Copy `cast.example.toml` to start one. Each TV has its own screen, and they all
+share one server.
 
 - It starts straight away on a TV whose Chromecast is idle. It never takes over from
   something else, such as a video. It waits until the Chromecast has been idle for a
@@ -34,8 +33,32 @@ size, and they all share one server. It needs Chrome.
   To keep a dropped cast from turning yours on at night, set `quiet` hours for it.
   A cast that's already running carries on, and one that you start yourself starts
   straight away. One that dropped starts again when the quiet hours end.
-- Chrome keeps its files for this in `.cast`, which git ignores. It's safe to delete
-  while this is stopped.
+- It keeps its files in `.cast`, which git ignores. It's safe to delete while this is
+  stopped.
+
+There are two ways to show a page, set by `via`:
+
+- **`"dashcast"`**, unless set. The Chromecast opens the page itself, so this PC needs
+  no browser. It uses [DashCast](https://github.com/madmod/dashcast), a free, open
+  source Chromecast app that someone else runs, and needs the internet to start. The
+  page has to work in the Chromecast's browser, which can be old.
+- **`"chrome"`**. A hidden Chrome on this PC draws the page and sends it as video. It
+  takes about 250 MB of memory for each TV, and needs Chrome. Use it if DashCast stops
+  working, or for a page that the Chromecast can't show.
+
+### Firewall
+
+With DashCast, the Chromecast has to reach this PC, on port 4399. `cast.ts` answers
+only the Chromecasts it's casting to, and refuses everyone else. The server itself
+still accepts only this PC.
+
+If it says "the Chromecast can't reach this PC", a firewall is the likely reason.
+Windows asks about this the first time. If that was closed or cancelled, Windows
+blocks Bun from then on, until you turn off its "Block" rules for `bun.exe` in Windows
+Defender Firewall. This, in PowerShell as administrator, lets in one Chromecast:
+
+    New-NetFirewallRule -DisplayName 'screed' -Direction Inbound -Action Allow `
+      -Protocol TCP -LocalPort 4399 -Profile Private -RemoteAddress <its address>
 
 ## Glance screen
 
@@ -67,7 +90,7 @@ size, and they all share one server. It needs Chrome.
   show only what git knows. Old data is marked after 7 minutes.
 - **Clock and weather** are the same as on Glance.
 
-The server listens on this PC only.
+The server listens on this PC only. `bun run cast` passes pages on to your Chromecasts.
 
 ## Settings
 
@@ -82,5 +105,6 @@ which git ignores.
   set.
 - `CAST_FILE`: the list of TVs for `bun run cast`. `cast.toml` in this folder unless
   set.
+- `CAST_PORT`: where Chromecasts connect to `bun run cast`. 4399 unless set.
 - `CHROME_PATH`: which Chrome `bun run cast` uses, if it can't find it.
 - `REPOS_ROOT`: the folder to scan for repos. The parent of this one unless set.

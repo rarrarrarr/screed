@@ -1,4 +1,4 @@
-// Finds a Chromecast on the network, and asks what it's showing. Read-only.
+// Finds a Chromecast on the network, connects to it, and asks what it's showing.
 import { createSocket } from "node:dgram";
 import { networkInterfaces } from "node:os";
 import { connect } from "node:tls";
@@ -105,7 +105,7 @@ function varint(n: number) {
   return Buffer.from([...bytes, n]);
 }
 
-export function encode(namespace: string, payload: object) {
+export function encode(namespace: string, payload: object, to = "receiver-0") {
   const text = (field: number, value: string) => {
     const bytes = Buffer.from(value);
     return [varint((field << 3) | 2), varint(bytes.length), bytes];
@@ -113,7 +113,7 @@ export function encode(namespace: string, payload: object) {
   const body = Buffer.concat([
     Buffer.from([1 << 3, 0]), // protocol version
     ...text(2, "sender-0"),
-    ...text(3, "receiver-0"),
+    ...text(3, to),
     ...text(4, namespace),
     Buffer.from([5 << 3, 0]), // the payload is text
     ...text(6, JSON.stringify(payload)),
@@ -153,59 +153,99 @@ export function decode(data: Buffer) {
   return { payloads, rest: data.subarray(start) };
 }
 
-type Status = {
-  type: string;
-  status?: {
-    applications?: {
-      displayName: string;
-      sessionId: string;
-      isIdleScreen?: boolean;
-    }[];
-  };
+export type App = {
+  appId: string;
+  displayName: string;
+  sessionId: string;
+  /** Where to send messages meant for the app itself. */
+  transportId: string;
+  isIdleScreen?: boolean;
+  namespaces?: { name: string }[];
 };
 
-export function readShowing(status: Status): Showing {
-  const app = status.status?.applications?.find((app) => !app.isIdleScreen);
+type Message = { type: string; status?: { applications?: App[] } };
+
+export function readShowing(message: Message): Showing {
+  const app = message.status?.applications?.find((app) => !app.isIdleScreen);
   return app
     ? { idle: false, app: app.displayName, session: app.sessionId }
     : { idle: true };
 }
 
-/** What the Chromecast is showing, or null if it doesn't answer. */
-export function askShowing(address: string): Promise<Showing | null> {
-  return new Promise((resolve) => {
-    const finish = (showing: Showing | null) => {
+const BASE = "urn:x-cast:com.google.cast";
+export const RECEIVER = `${BASE}.receiver`;
+
+/** Connects to a Chromecast, and passes on every message from it. */
+export async function connectTo(
+  address: string,
+  onMessage: (message: Message) => void,
+) {
+  // Chromecasts sign their own certificates, so there is nothing to check them
+  // against. Nothing private is sent.
+  const socket = connect({
+    host: address,
+    port: 8009,
+    rejectUnauthorized: false,
+  });
+  const send = (namespace: string, payload: object, to?: string) =>
+    void socket.write(encode(namespace, payload, to));
+  let data = Buffer.alloc(0);
+  socket.on("data", (chunk: Buffer) => {
+    try {
+      const { payloads, rest } = decode(Buffer.concat([data, chunk]));
+      data = Buffer.from(rest);
+      for (const message of payloads as Message[]) {
+        // It hangs up on anyone who doesn't answer these.
+        if (message.type === "PING")
+          send(`${BASE}.tp.heartbeat`, { type: "PONG" });
+        else onMessage(message);
+      }
+    } catch {
+      socket.destroy();
+    }
+  });
+  await new Promise<void>((resolve, reject) => {
+    const fail = () => {
       clearTimeout(timer);
       socket.destroy();
-      resolve(showing);
+      reject(new Error("The Chromecast doesn't answer."));
     };
-    // Chromecasts sign their own certificates, so there is nothing to check them
-    // against. Nothing private is sent.
-    const socket = connect(
-      { host: address, port: 8009, rejectUnauthorized: false },
-      () => {
-        const base = "urn:x-cast:com.google.cast";
-        socket.write(encode(`${base}.tp.connection`, { type: "CONNECT" }));
-        socket.write(
-          encode(`${base}.receiver`, { type: "GET_STATUS", requestId: 1 }),
-        );
-      },
-    );
-    const timer = setTimeout(() => finish(null), ANSWER_MS);
-    let data = Buffer.alloc(0);
-    socket.on("error", () => finish(null));
-    socket.on("close", () => finish(null));
-    socket.on("data", (chunk: Buffer) => {
-      try {
-        const { payloads, rest } = decode(Buffer.concat([data, chunk]));
-        data = Buffer.from(rest);
-        const status = (payloads as Status[]).find(
-          (p) => p.type === "RECEIVER_STATUS",
-        );
-        if (status) finish(readShowing(status));
-      } catch {
-        finish(null);
-      }
+    const timer = setTimeout(fail, ANSWER_MS);
+    socket.on("error", fail);
+    socket.on("secureConnect", () => {
+      clearTimeout(timer);
+      resolve();
     });
   });
+  const connectApp = (to?: string) =>
+    send(`${BASE}.tp.connection`, { type: "CONNECT" }, to);
+  connectApp();
+  return {
+    /** The address of this PC on the Chromecast's network. */
+    thisPc: socket.localAddress ?? "",
+    /** Needed once for each app, before sending it anything. */
+    connect: connectApp,
+    send,
+    close: () => void socket.destroy(),
+  };
+}
+
+/** What the Chromecast is showing, or null if it doesn't answer. */
+export async function askShowing(address: string): Promise<Showing | null> {
+  const answer = Promise.withResolvers<Showing | null>();
+  try {
+    const chromecast = await connectTo(address, (message) => {
+      if (message.type === "RECEIVER_STATUS") {
+        answer.resolve(readShowing(message));
+      }
+    });
+    chromecast.send(RECEIVER, { type: "GET_STATUS", requestId: 1 });
+    const timer = setTimeout(() => answer.resolve(null), ANSWER_MS);
+    const showing = await answer.promise;
+    clearTimeout(timer);
+    chromecast.close();
+    return showing;
+  } catch {
+    return null;
+  }
 }

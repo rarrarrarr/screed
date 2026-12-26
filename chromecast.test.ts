@@ -47,6 +47,13 @@ test("reads back messages that arrive in pieces", () => {
   expect(end.rest).toHaveLength(0);
 });
 
+test("addresses a message to the Chromecast, or to an app on it", () => {
+  expect(encode("a", {}).toString()).toContain("receiver-0");
+  const toApp = encode("a", {}, "app-1").toString();
+  expect(toApp).toContain("app-1");
+  expect(toApp).not.toContain("receiver-0");
+});
+
 test("tells the idle screen from an app", () => {
   const status = (...applications: object[]) =>
     readShowing({
