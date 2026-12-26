@@ -111,7 +111,8 @@ keepFresh(async () => {
   if (first || !history) return;
   const now = Date.now();
   try {
-    history.save(now, pc.cpuPercent, (pc.ramUsedGB / pc.ramTotalGB) * 100);
+    const ramPercent = (pc.ramUsedGB / pc.ramTotalGB) * 100;
+    history.save(now, pc.cpuPercent, ramPercent, pc.network);
     state.pcHistory = history.last24Hours(now);
   } catch (error) {
     log.error("Saving PC history failed:", error);

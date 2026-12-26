@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import type { PcSample } from "../types";
+import type { Network, PcSample } from "../types";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -21,6 +21,16 @@ export function openHistory(file: string) {
       samples INTEGER NOT NULL    -- how many readings are in the averages
     ) STRICT
   `);
+  // In its own table so that files from before it was added, and older copies of the
+  // server, still work.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS network (
+      minute INTEGER PRIMARY KEY, -- minutes since 1970
+      down REAL NOT NULL,         -- megabits per second, averaged over the minute
+      up REAL NOT NULL,           -- the same
+      samples INTEGER NOT NULL    -- how many readings are in the averages
+    ) STRICT
+  `);
 
   const add = db.query(`
     INSERT INTO pc VALUES ($minute, $cpu, $ram, 1)
@@ -29,17 +39,32 @@ export function openHistory(file: string) {
       ram = (ram * samples + excluded.ram) / (samples + 1),
       samples = samples + 1
   `);
+  const addNetwork = db.query(`
+    INSERT INTO network VALUES ($minute, $downMbps, $upMbps, 1)
+    ON CONFLICT (minute) DO UPDATE SET
+      down = (down * samples + excluded.down) / (samples + 1),
+      up = (up * samples + excluded.up) / (samples + 1),
+      samples = samples + 1
+  `);
   const prune = db.query("DELETE FROM pc WHERE minute < $before");
+  const pruneNetwork = db.query("DELETE FROM network WHERE minute < $before");
   const recent = db.query<PcSample, { since: number }>(`
-    SELECT minute / 10 * 10 * 60000 AS time, round(avg(cpu), 1) AS cpu, round(avg(ram), 1) AS ram
-    FROM pc WHERE minute >= $since GROUP BY minute / 10 ORDER BY time
+    SELECT minute / 10 * 10 * 60000 AS time,
+      round(avg(cpu), 1) AS cpu, round(avg(ram), 1) AS ram,
+      round(avg(down), 3) AS down, round(avg(up), 3) AS up
+    FROM pc LEFT JOIN network USING (minute)
+    WHERE minute >= $since GROUP BY minute / 10 ORDER BY time
   `);
 
   return {
     /** Adds one reading, and forgets what's more than 7 days old. */
-    save(now: number, cpu: number, ram: number) {
-      add.run({ minute: Math.floor(now / MINUTE), cpu, ram });
-      prune.run({ before: Math.floor((now - KEEP_DAYS * DAY) / MINUTE) });
+    save(now: number, cpu: number, ram: number, network: Network | null) {
+      const minute = Math.floor(now / MINUTE);
+      add.run({ minute, cpu, ram });
+      if (network) addNetwork.run({ minute, ...network });
+      const before = Math.floor((now - KEEP_DAYS * DAY) / MINUTE);
+      prune.run({ before });
+      pruneNetwork.run({ before });
     },
     /** One average per 10 minutes, oldest first. Times with no readings are left out. */
     last24Hours: (now: number) =>

@@ -46,17 +46,34 @@ export type Weather = {
   hours: { time: number; tempF: number; precipPercent: number }[];
 };
 
+/** In megabits per second. */
+export type Network = { downMbps: number; upMbps: number };
+
 export type PcStats = {
   cpuPercent: number;
+  /** The busiest part of any GPU, as in Task Manager. Null if it can't be read. */
+  gpuPercent: number | null;
   ramUsedGB: number;
   ramTotalGB: number;
   disk: string;
   diskFreeGB: number;
   diskTotalGB: number;
+  /** Null if it can't be read. */
+  network: Network | null;
+  uptimeSeconds: number;
 };
 
-/** Averages, in percent, for the 10 minutes that start at `time`. */
-export type PcSample = { time: number; cpu: number; ram: number };
+/**
+ * Averages for the 10 minutes that start at `time`. CPU and RAM are in percent, and the
+ * network in megabits per second, or null if there are no readings of it.
+ */
+export type PcSample = {
+  time: number;
+  cpu: number;
+  ram: number;
+  down: number | null;
+  up: number | null;
+};
 
 /** The whole screen state, sent on connect and again after every refresh. */
 export type State = {

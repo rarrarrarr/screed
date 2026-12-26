@@ -6,7 +6,7 @@ main {
   grid-template:
     "clock repos" calc(18 * var(--u))
     "weather repos" 1fr
-    "pc repos" calc(9.6 * var(--u))
+    "pc repos" calc(10.8 * var(--u))
     / 1fr calc(38 * var(--u));
 }
 
@@ -40,6 +40,7 @@ main {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  padding-block: calc(1.2 * var(--u));
 }
 
 .now {
@@ -121,10 +122,12 @@ main {
 .pc {
   grid-area: pc;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* As wide as the longest text over each chart needs. */
+  grid-template-columns: 8fr 14.6fr 12.85fr 12.85fr;
+  align-content: space-between;
   align-items: start;
-  gap: calc(3 * var(--u));
-  padding-block: calc(1.2 * var(--u));
+  column-gap: calc(1.5 * var(--u));
+  padding-block: calc(1.1 * var(--u));
 }
 
 .stat {
@@ -133,11 +136,12 @@ main {
   align-items: baseline;
   justify-content: space-between;
   font-size: calc(1.6 * var(--u));
+  white-space: nowrap;
   color: var(--muted);
 }
 
 .stat b {
-  font-size: calc(2 * var(--u));
+  font-size: calc(1.8 * var(--u));
   font-weight: 600;
   color: var(--text);
 }
@@ -145,7 +149,7 @@ main {
 .chart {
   display: block;
   width: 100%;
-  height: calc(2.9 * var(--u));
+  height: calc(2.5 * var(--u));
   margin-top: calc(0.4 * var(--u));
   border-bottom: calc(0.1 * var(--u)) solid var(--line);
   fill: var(--meter);
@@ -159,10 +163,29 @@ main {
   font-size: calc(1 * var(--u));
 }
 
+.more-stats {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  font-size: calc(1.5 * var(--u));
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.more-stats > div {
+  display: flex;
+  align-items: center;
+  gap: calc(0.8 * var(--u));
+}
+
+.more-stats b {
+  font-weight: 600;
+  color: var(--text);
+}
+
 .meter {
-  width: 100%;
+  width: calc(8 * var(--u));
   height: calc(0.5 * var(--u));
-  margin-top: calc(0.7 * var(--u));
   border-radius: calc(0.25 * var(--u));
   background: var(--line);
   overflow: hidden;

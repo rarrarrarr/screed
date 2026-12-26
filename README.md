@@ -122,10 +122,19 @@ sharing them.
   refreshes fail, the last forecast stays up and is marked old after 35 minutes.
   In the mainland US it is the National Weather Service's blend of many models
   (NBM), and elsewhere it is whichever model Open-Meteo picks.
-- **PC stats:** CPU, RAM and free space on the Windows drive, every 5 seconds. The
-  charts show the last 24 hours, from 0 to 100%, with gaps for when the server was
-  off. They come from `history.sqlite` in this folder, which git ignores and which
+- **PC stats:** CPU, RAM, network speed, GPU, free space on the Windows drive and how
+  long the PC has been on, every 5 seconds. The network and GPU are read only on
+  Windows, and show a dash elsewhere.
+  - The network is everything this PC downloads and uploads, including to other devices
+    at home. VPNs and virtual machines aren't counted twice.
+  - The GPU is its busiest part, as in Task Manager. With two GPUs, it's the busier one.
+  - The charts show the last 24 hours, with gaps for when the server was off. CPU and
+    RAM go from 0 to 100%. The network goes up to its busiest 10 minutes, and "peak avg"
+    is the average speed then.
+
+  The charts come from `history.sqlite` in this folder, which git ignores and which
   keeps 7 days. It's safe to delete while the server is stopped.
+
 - **Repos:** every git repo next to this folder, checked every 30 seconds. Ones
   with changes or unpushed commits (↑) are listed first. Read-only, and it never
   fetches, so ↑ and ↓ are as of each repo's last fetch. A branch with no
