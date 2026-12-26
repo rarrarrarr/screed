@@ -18,8 +18,26 @@ export type Repos = {
   failed: string[];
 };
 
+/** An open pull request that needs something, or whose checks are still running. */
+export type PullRequest = {
+  number: number;
+  title: string;
+  /** "update" is when its branch must catch up with the default one before merging. */
+  status:
+    | "conflicts"
+    | "failing"
+    | "changes"
+    | "review"
+    | "update"
+    | "ready"
+    | "running";
+};
+
 export type GitHubRepo = {
+  /** All of them, including those with nothing to show in `pulls`. */
   openPRs: number;
+  /** Always empty for a repo that the login can't push to. */
+  pulls: PullRequest[];
   /** For the newest commit on the default branch. Null if it has no checks. */
   checks: "passing" | "failing" | "running" | null;
 };

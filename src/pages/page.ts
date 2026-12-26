@@ -1,9 +1,11 @@
 // What every screen needs: a clock, the connection to the server, and helpers.
-import type { State, Weather } from "../types";
+import type { GitHub, State, Weather } from "../types";
 
 const RECONNECT_MS = 3_000;
 /** Longer than two refreshes, so one missed refresh doesn't raise a warning. */
 const WEATHER_OLD_MS = 35 * 60_000;
+/** Longer than three refreshes, so one missed refresh doesn't raise a warning. */
+const GITHUB_OLD_MS = 7 * 60_000;
 
 export const timeFormat = new Intl.DateTimeFormat("en-US", {
   hour: "numeric",
@@ -30,6 +32,8 @@ export function make(className: string, text = "", children: Node[] = []) {
 export const degrees = (f: number) => `${Math.round(f)}°`;
 export const isOld = (weather: Weather) =>
   Date.now() - weather.fetchedAt > WEATHER_OLD_MS;
+export const isGitHubOld = (gitHub: GitHub) =>
+  Date.now() - gitHub.fetchedAt > GITHUB_OLD_MS;
 
 /** Fills in #time, #ampm and #date, and calls `onMinute` whenever the minute changes. */
 export function startClock(onMinute: () => void) {

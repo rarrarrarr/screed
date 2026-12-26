@@ -3,19 +3,19 @@ import {
   connect,
   degrees,
   el,
+  isGitHubOld,
   isOld,
   make,
   startClock,
   timeFormat,
 } from "./page";
+import { byUrgency, statusClass, statusText } from "./pulls";
 import type { GitHubRepo, Repo, State } from "../types";
 
 /** With the clock, this fills 3 rows of 5. A fourth row wouldn't fit the text. */
 const MAX_CARDS = 14;
 /** More than this, and the strip under the cards uses smaller text. */
 const CROWDED = 16;
-/** Longer than three refreshes, so one missed refresh doesn't raise a warning. */
-const GITHUB_OLD_MS = 7 * 60_000;
 
 let state: State | null = null;
 
@@ -35,6 +35,18 @@ function openPRs(gitHub: GitHubRepo | undefined) {
     : [];
 }
 
+/** The most pressing pull request, and how many others there are to show. */
+function pull(gitHub: GitHubRepo | undefined) {
+  const [first, ...others] = [...(gitHub?.pulls ?? [])].sort(byUrgency);
+  if (!first) return [];
+  return [
+    make(`pull ${statusClass(first)}`, "", [
+      make("pull-status", `#${first.number} ${statusText(first)}`),
+      ...(others.length > 0 ? [make("", `+${others.length}`)] : []),
+    ]),
+  ];
+}
+
 function arrows(repo: Repo) {
   const ahead = repo.ahead > 0 ? [make("attention", `↑${repo.ahead}`)] : [];
   const behind = repo.behind > 0 ? [make("behind", `↓${repo.behind}`)] : [];
@@ -42,7 +54,9 @@ function arrows(repo: Repo) {
 }
 
 function card(repo: Repo, gitHub: GitHubRepo | undefined, now: number) {
-  return make(`panel card${repo.changes > 0 ? " changed" : ""}`, "", [
+  const changed = repo.changes > 0 ? " changed" : "";
+  const hasPull = gitHub?.pulls.length ? " has-pull" : "";
+  return make(`panel card${changed}${hasPull}`, "", [
     make("name", repo.name),
     make("row", "", [
       make("branch", repo.branch),
@@ -52,6 +66,7 @@ function card(repo: Repo, gitHub: GitHubRepo | undefined, now: number) {
         : []),
     ]),
     make("subject", repo.lastCommit?.subject),
+    ...pull(gitHub),
     make("row foot", "", [
       make("age", repo.lastCommit ? age(repo.lastCommit.time, now) : ""),
       ...openPRs(gitHub),
@@ -67,7 +82,7 @@ function quietRepo(repo: Repo, gitHub: GitHubRepo | undefined) {
       ? [make("attention", plural(repo.changes, "change"))]
       : []),
     ...arrows(repo),
-    ...openPRs(gitHub),
+    ...(gitHub?.pulls.length ? pull(gitHub) : openPRs(gitHub)),
     // Passing is the normal case, and not worth the space here.
     ...(gitHub?.checks === "failing" ? checks(gitHub) : []),
   ]);
@@ -85,7 +100,8 @@ function renderRepos({ repos, gitHub }: State) {
     cells <= 2 ? cells : cells <= 4 ? 2 : cells <= 6 ? 3 : cells <= 12 ? 4 : 5;
   const cards = el("cards");
   cards.style.setProperty("--columns", String(columns));
-  cards.dataset.rows = String(Math.ceil(cells / columns));
+  const rows = Math.ceil(cells / columns);
+  cards.dataset.rows = String(rows);
   // The clock stays where it is: redrawing it would blank it until the next minute.
   cards.querySelectorAll(".card").forEach((old) => old.remove());
   cards.append(...active.map((repo) => card(repo, onGitHub(repo), now)));
@@ -102,12 +118,17 @@ function renderRepos({ repos, gitHub }: State) {
   );
   const others = quiet.length + repos.failed.length;
   el("quiet").hidden = others === 0;
-  el("quiet").classList.toggle("crowded", others > CROWDED);
+  // Three rows of cards leave no room for the extra line that these can take.
+  const hasPulls = quiet.some((repo) => onGitHub(repo)?.pulls.length);
+  el("quiet").classList.toggle(
+    "crowded",
+    others > CROWDED || (rows > 2 && hasPulls),
+  );
 }
 
 function renderGitHubAge({ repos, gitHub }: State) {
   const wanted = repos?.ok.some((repo) => repo.gitHubName) ?? false;
-  const old = gitHub ? Date.now() - gitHub.fetchedAt > GITHUB_OLD_MS : false;
+  const old = gitHub ? isGitHubOld(gitHub) : false;
   el("github-age").textContent = !wanted
     ? ""
     : !gitHub

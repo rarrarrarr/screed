@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { buildQuery, fetchGitHub, gitHubName, readReply } from "./github";
+import {
+  buildQuery,
+  fetchGitHub,
+  gitHubName,
+  pullStatus,
+  readReply,
+} from "./github";
 
 // Nothing here runs `gh` or goes over the network.
 
@@ -36,7 +42,8 @@ test("the query only reads, and asks about every repo", () => {
 
 test("a reply becomes checks and open pull requests", () => {
   const repo = (state: string | null, totalCount = 0) => ({
-    pullRequests: { totalCount },
+    viewerPermission: "ADMIN",
+    pullRequests: { totalCount, nodes: [] },
     defaultBranchRef: {
       target: { statusCheckRollup: state === null ? null : { state } },
     },
@@ -56,16 +63,101 @@ test("a reply becomes checks and open pull requests", () => {
     r2: repo("ERROR"),
     r3: repo("PENDING"),
     r4: repo(null),
-    r5: { pullRequests: { totalCount: 0 }, defaultBranchRef: null },
+    r5: { ...repo(null), defaultBranchRef: null },
     r6: null,
   };
   expect(readReply(names, { data })).toEqual({
-    "o/passing": { openPRs: 2, checks: "passing" },
-    "o/failing": { openPRs: 0, checks: "failing" },
-    "o/error": { openPRs: 0, checks: "failing" },
-    "o/running": { openPRs: 0, checks: "running" },
-    "o/no-checks": { openPRs: 0, checks: null },
-    "o/empty": { openPRs: 0, checks: null },
+    "o/passing": { openPRs: 2, pulls: [], checks: "passing" },
+    "o/failing": { openPRs: 0, pulls: [], checks: "failing" },
+    "o/error": { openPRs: 0, pulls: [], checks: "failing" },
+    "o/running": { openPRs: 0, pulls: [], checks: "running" },
+    "o/no-checks": { openPRs: 0, pulls: [], checks: null },
+    "o/empty": { openPRs: 0, pulls: [], checks: null },
+  });
+});
+
+/** One that's ready to merge, unless `more` says otherwise. */
+const pull = (more: Partial<Parameters<typeof pullStatus>[0]> = {}) => ({
+  number: 1,
+  title: "Try it",
+  isDraft: false,
+  viewerDidAuthor: true,
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  reviewDecision: null,
+  statusCheckRollup: { state: "SUCCESS" },
+  ...more,
+});
+
+test("a pull request's status says what it needs", () => {
+  const failing = { statusCheckRollup: { state: "FAILURE" } };
+  const blocked = { mergeStateStatus: "BLOCKED" };
+  const review = { ...blocked, reviewDecision: "REVIEW_REQUIRED" };
+  const changes = { ...blocked, reviewDecision: "CHANGES_REQUESTED" };
+  const theirs = { viewerDidAuthor: false };
+
+  expect(pullStatus(pull())).toBe("ready");
+  expect(pullStatus(pull({ statusCheckRollup: null }))).toBe("ready");
+  expect(pullStatus(pull({ ...failing, mergeable: "CONFLICTING" }))).toBe(
+    "conflicts",
+  );
+  // It can be merged when the failing check isn't a required one, but look first.
+  expect(pullStatus(pull(failing))).toBe("failing");
+  expect(pullStatus(pull({ ...failing, ...theirs }))).toBe("failing");
+  expect(pullStatus(pull(changes))).toBe("changes");
+  expect(pullStatus(pull({ ...review, ...theirs }))).toBe("review");
+  expect(pullStatus(pull({ mergeStateStatus: "BEHIND" }))).toBe("update");
+});
+
+test("a pull request with checks still running says so", () => {
+  const running = {
+    mergeStateStatus: "BLOCKED",
+    statusCheckRollup: { state: "PENDING" },
+  };
+  const theirs = { ...running, viewerDidAuthor: false };
+  const changes = { reviewDecision: "CHANGES_REQUESTED" };
+  expect(pullStatus(pull(running))).toBe("running");
+  // Whoever's turn it is next.
+  expect(pullStatus(pull({ ...theirs, ...changes }))).toBe("running");
+  expect(
+    pullStatus(pull({ ...theirs, reviewDecision: "REVIEW_REQUIRED" })),
+  ).toBe("running");
+  // There's no need to wait for the checks before starting on these.
+  expect(pullStatus(pull({ ...running, ...changes }))).toBe("changes");
+});
+
+test("a pull request isn't listed while it's a draft, or waiting for something else", () => {
+  const theirs = { viewerDidAuthor: false };
+  for (const more of [
+    { isDraft: true, statusCheckRollup: { state: "FAILURE" } },
+    { mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" },
+    { ...theirs, reviewDecision: "CHANGES_REQUESTED" },
+    // By some other rule of the repo's.
+    { mergeStateStatus: "BLOCKED" },
+    // GitHub hasn't worked it out yet.
+    { mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" },
+  ]) {
+    expect(pullStatus(pull(more))).toBeNull();
+  }
+});
+
+test("pull requests are listed only for repos that the login can push to", () => {
+  const repo = (viewerPermission: string) => ({
+    viewerPermission,
+    pullRequests: {
+      totalCount: 2,
+      nodes: [pull({ number: 7 }), pull({ number: 8, isDraft: true })],
+    },
+    defaultBranchRef: null,
+  });
+  const data = { r0: repo("WRITE"), r1: repo("READ") };
+  expect(readReply(["o/ours", "o/theirs"], { data })).toEqual({
+    "o/ours": {
+      openPRs: 2,
+      pulls: [{ number: 7, title: "Try it", status: "ready" }],
+      checks: null,
+    },
+    "o/theirs": { openPRs: 2, pulls: [], checks: null },
   });
 });
 
