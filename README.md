@@ -48,7 +48,36 @@ Closing the pipe then stops it just as Ctrl+C does, and takes the page off the T
 also happens if the other program crashes. Killing `cast` instead leaves the page on the
 TV. Without the flag, it ignores standard input.
 
-There are two ways to show a page, set by `via`:
+### Is it on the TV?
+
+While `cast` runs, `.cast/status.json` says how each TV is doing, for other programs
+to read:
+
+    { "tvs": [{ "name": "Office TV", "state": "casting", "text": "Casting." }] }
+
+`text` is for people, and can change. `state` is one of these:
+
+- **`starting`**: it's looking for the Chromecast for the first time, or starting a cast.
+- **`casting`**: the page is up, as far as `cast` can tell.
+- **`waiting`**: nothing is wrong. Something else is on the TV, it's quiet hours, or
+  the Chromecast hasn't been idle for long enough.
+- **`failed`**: it can't find the Chromecast, couldn't cast, or the page stopped. It
+  keeps trying, and this stays until the next try, unless something else is on the TV
+  or quiet hours begin to hold it up.
+
+`casting` can't promise that someone can see the page:
+
+- A Chromecast doesn't say whether its TV is on.
+- With DashCast, it can take about a minute to notice that a page has stopped.
+- For a page that isn't screed's, DashCast says only that its app is open.
+
+The file is replaced whole, and only when something changes. It's deleted as soon as
+`cast` is told to stop. If `cast` is killed or crashes, an old one stays, so trust it
+only while `cast` is running.
+
+### Ways to show a page
+
+There are two, set by `via`:
 
 - **`"dashcast"`**, unless set. The Chromecast opens the page itself, so this PC needs
   no browser. It uses [DashCast](https://github.com/madmod/dashcast), a free, open
@@ -130,6 +159,8 @@ which git ignores.
 - `LOG_FOLDER`: where to keep the logs. `logs` in this folder unless set. If it's set to
   nothing (`LOG_FOLDER=`), there are no files.
 - `CAST_FILE`: the list of TVs for `bun run cast`. `cast.toml` in this folder unless
+  set.
+- `CAST_FOLDER`: where `bun run cast` keeps its files. `.cast` in this folder unless
   set.
 - `CAST_PORT`: where Chromecasts connect to `bun run cast`. 4399 unless set.
 - `CHROME_PATH`: which Chrome `bun run cast` uses, if it can't find it.

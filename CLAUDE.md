@@ -44,6 +44,9 @@ part does.
   an error's extra fields on purpose: a failed fetch has its address in one, and the
   weather's address has the location. A test copy of either program should set
   `LOG_FOLDER` to an empty string, so it doesn't write to the real logs.
+- A test copy of `cast` should set `CAST_FOLDER` to a temporary folder. The real one,
+  `.cast`, has the sessions and `status.json` of the cast that's running. Other programs
+  read `status.json`, so ask before renaming it, its fields or its states.
 - GitHub data comes from one read-only query through the `gh` command, which the
   user approved at every 2 minutes. Ask before sending GitHub anything else.
 - `cast.ts` is a separate program (`bun run cast`) that keeps a screen on each TV in

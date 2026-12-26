@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 import type { Showing } from "./chromecast";
-import { createKeeper, IDLE_MS } from "./keep-casting";
+import { createKeeper, IDLE_MS, type Status } from "./keep-casting";
 
 const IDLE: Showing = { idle: true };
 const VIDEO: Showing = { idle: false, app: "YouTube", session: "video" };
@@ -9,20 +9,29 @@ let showing: Showing | null;
 let alive: boolean;
 let works: boolean;
 let quiet: boolean;
+let broken: boolean;
 let starts: number;
 let stops: number;
 let logs: string[];
+/** What it reported, without repeats. */
+let statuses: Status[];
+let lastStatus: Status | null;
 let now: number;
 let keeper: ReturnType<typeof createKeeper>;
 
 beforeEach(() => {
   showing = IDLE;
   alive = works = true;
-  quiet = false;
+  quiet = broken = false;
   starts = stops = now = 0;
   logs = [];
+  statuses = [];
+  lastStatus = null;
   keeper = createKeeper({
-    ask: async () => showing,
+    ask: async () => {
+      if (broken) throw new Error("oops");
+      return showing;
+    },
     start: async () => {
       starts++;
       if (!works) throw new Error("no");
@@ -37,8 +46,18 @@ beforeEach(() => {
     },
     isQuiet: () => quiet,
     log: (text) => logs.push(text),
+    report: (status) => {
+      if (!Bun.deepEquals(status, lastStatus)) statuses.push(status);
+      lastStatus = status;
+    },
   });
 });
+
+/** The states it has gone through since the last call, without repeats. */
+function states() {
+  const all = statuses.splice(0).map(({ state }) => state);
+  return all.filter((state, i) => state !== all[i - 1]);
+}
 
 /** Checks every 10 seconds, as the real thing does. */
 async function pass(ms: number) {
@@ -196,4 +215,148 @@ test("stops the cast when told to", async () => {
   await pass(IDLE_MS);
   await keeper.stop();
   expect(stops).toBe(1);
+});
+
+test("reports a cast that starts and carries on", async () => {
+  await pass(5 * IDLE_MS);
+  expect(statuses).toEqual([
+    { state: "starting", text: "Starting a cast." },
+    { state: "casting", text: "Casting." },
+  ]);
+});
+
+test("reports waiting while something else is on, and for a minute after", async () => {
+  showing = VIDEO;
+  await pass(IDLE_MS);
+  expect(statuses).toEqual([
+    { state: "waiting", text: "Showing YouTube. Waiting until it's idle." },
+  ]);
+  showing = IDLE;
+  await pass(10_000);
+  expect(statuses.at(-1)).toEqual({
+    state: "waiting",
+    text: "Idle. Waiting a while before casting.",
+  });
+  await pass(IDLE_MS);
+  expect(states()).toEqual(["waiting", "starting", "casting"]);
+});
+
+test("reports waiting when a cast is replaced or ended", async () => {
+  await pass(5 * IDLE_MS);
+  states();
+  showing = VIDEO;
+  await pass(10_000);
+  expect(statuses).toEqual([{ state: "waiting", text: "YouTube took over." }]);
+  showing = IDLE;
+  await pass(5 * IDLE_MS);
+  expect(states()).toEqual(["waiting", "starting", "casting"]);
+  showing = IDLE;
+  await pass(10_000);
+  expect(statuses).toEqual([{ state: "waiting", text: "The cast ended." }]);
+});
+
+test("reports waiting in quiet hours", async () => {
+  await pass(5 * IDLE_MS);
+  quiet = true;
+  showing = IDLE;
+  await pass(5 * IDLE_MS);
+  expect(states()).toEqual(["starting", "casting", "waiting"]);
+});
+
+test("stays failed between tries", async () => {
+  works = false;
+  await pass(10_000);
+  expect(states()).toEqual(["starting", "failed"]);
+  await pass(IDLE_MS);
+  expect(states()).toEqual([]);
+  await pass(60 * IDLE_MS);
+  // Only a try changes it, and that fails too.
+  const later = states();
+  expect(later.length).toBe(2 * (starts - 1));
+  expect(new Set(later)).toEqual(new Set(["starting", "failed"]));
+  expect(later.at(-1)).toBe("failed");
+});
+
+test("a failure gives way to something else on the TV", async () => {
+  works = false;
+  await pass(10_000);
+  states();
+  showing = VIDEO;
+  await pass(10_000);
+  expect(states()).toEqual(["waiting"]);
+});
+
+test("a failure gives way to quiet hours, once they're what it's waiting for", async () => {
+  await pass(5 * IDLE_MS);
+  alive = false;
+  await pass(10_000);
+  expect(states()).toEqual(["starting", "casting", "failed"]);
+  quiet = true;
+  showing = IDLE;
+  await pass(IDLE_MS / 2);
+  expect(states()).toEqual([]);
+  await pass(IDLE_MS);
+  expect(states()).toEqual(["waiting"]);
+});
+
+test("reports a Chromecast that it can't find, and then finds", async () => {
+  showing = null;
+  await pass(20_000);
+  expect(states()).toEqual([]);
+  await pass(IDLE_MS);
+  expect(states()).toEqual(["failed"]);
+  showing = IDLE;
+  await pass(10_000);
+  expect(states()).toEqual(["starting", "casting"]);
+});
+
+test("a lost Chromecast that's back stays failed, but isn't called lost", async () => {
+  await pass(5 * IDLE_MS);
+  showing = null;
+  await pass(IDLE_MS);
+  expect(states()).toEqual(["starting", "casting", "failed"]);
+  showing = IDLE;
+  await pass(20_000);
+  expect(statuses).toEqual([
+    {
+      state: "failed",
+      text: "Found the Chromecast again. Waiting to try again.",
+    },
+  ]);
+  await pass(IDLE_MS);
+  expect(states()).toEqual(["failed", "starting", "casting"]);
+});
+
+test("a missed answer or two doesn't change what it reports", async () => {
+  await pass(IDLE_MS);
+  states();
+  const ours = showing;
+  showing = null;
+  await pass(20_000);
+  showing = ours;
+  await pass(IDLE_MS);
+  expect(states()).toEqual([]);
+
+  showing = VIDEO;
+  await pass(20_000);
+  states();
+  showing = null;
+  await pass(20_000);
+  showing = VIDEO;
+  await pass(10_000);
+  expect(states()).toEqual([]);
+});
+
+test("reports an unexpected error, until a check works again", async () => {
+  await pass(IDLE_MS);
+  states();
+  broken = true;
+  await expect(keeper.check(now)).rejects.toThrow("oops");
+  expect(statuses).toEqual([
+    { state: "failed", text: "Unexpected error: oops" },
+  ]);
+  broken = false;
+  await pass(10_000);
+  expect(states()).toEqual(["failed", "casting"]);
+  expect([starts, stops]).toEqual([1, 0]);
 });

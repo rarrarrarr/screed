@@ -11,6 +11,7 @@ import { openPage } from "./headless";
 import { type Cast, createKeeper } from "./keep-casting";
 import { log, startLog } from "../log";
 import { createRelay } from "./relay";
+import { createStatusFile } from "./status-file";
 
 startLog("cast");
 
@@ -20,7 +21,7 @@ const APPEAR_MS = 15_000;
 const PROJECT = resolve(import.meta.dir, "../..");
 const SETTINGS_FILE = process.env.CAST_FILE ?? join(PROJECT, "cast.toml");
 const SERVER = `http://127.0.0.1:${process.env.PORT ?? 4321}`;
-const FILES = join(PROJECT, ".cast");
+const FILES = resolve(process.env.CAST_FOLDER ?? join(PROJECT, ".cast"));
 
 const stopping = new AbortController();
 const { signal } = stopping;
@@ -81,7 +82,9 @@ async function watch(tv: Tv) {
     if (isOurs && !(await appears(() => relay.hearsFrom(chromecast)))) {
       await stop();
       throw new Error(
-        "the Chromecast can't reach this PC. See Firewall in README.md.",
+        signal.aborted
+          ? "it was told to stop."
+          : "the Chromecast can't reach this PC. See Firewall in README.md.",
       );
     }
     const isAlive = () => !isOurs || relay.hearsFrom(chromecast);
@@ -122,6 +125,7 @@ async function watch(tv: Tv) {
     start,
     isQuiet: (now) => isQuiet(tv, new Date(now)),
     log: (text) => log.info(`${tv.name}: ${text}`),
+    report: (status) => statusFile.set(tv.name, status),
   });
   while (!signal.aborted) {
     try {
@@ -129,6 +133,7 @@ async function watch(tv: Tv) {
     } catch (error) {
       log.error(`${tv.name}:`, error);
     }
+    statusFile.save(); // in case it couldn't be written before
     for (let i = 0; i < CHECK_MS / 100 && !signal.aborted; i++) {
       await Bun.sleep(100);
     }
@@ -149,9 +154,15 @@ try {
 function stopAll() {
   if (!signal.aborted) log.info("Stopping the casts.");
   stopping.abort();
+  // Not left for later, because closing the casts takes a while.
+  statusFile.remove();
 }
 
 mkdirSync(FILES, { recursive: true });
+const statusFile = createStatusFile(
+  join(FILES, "status.json"),
+  tvs.map((tv) => tv.name),
+);
 for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   process.on(name, stopAll);
 }
@@ -162,4 +173,5 @@ if (process.argv.includes("--stop-with-stdin")) {
 }
 await Promise.all(tvs.map(watch));
 await relay.stop();
+statusFile.remove(); // in case something had it open the first time
 process.exit(0);

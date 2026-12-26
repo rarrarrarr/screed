@@ -16,6 +16,13 @@ export type Cast = {
   stop: () => Promise<void>;
 };
 
+/** How a TV is doing. `state` is for programs, and `text` is for people. */
+export type Status = {
+  /** `waiting` means that nothing is wrong, but something else comes first. */
+  state: "starting" | "casting" | "waiting" | "failed";
+  text: string;
+};
+
 /**
  * Decides when to cast to one TV: straight away if it's idle, and again whenever
  * it has been idle for a minute, except in quiet hours. Those don't count until the
@@ -27,6 +34,8 @@ export function createKeeper(tv: {
   start: () => Promise<Cast>;
   isQuiet: (now: number) => boolean;
   log: (text: string) => void;
+  /** Called often, even if nothing has changed. */
+  report: (status: Status) => void;
 }) {
   let cast: Cast | null = null;
   let startedAt = 0;
@@ -37,15 +46,24 @@ export function createKeeper(tv: {
   // lasts until they get one, or the TV turns out to be in use.
   let asked = true;
   let lastLog = "";
+  let state: Status["state"] = "starting";
 
   /** Says each thing once, and not again until something else happens. */
   const log = (text: string) => {
     if (text !== lastLog) tv.log(text);
     lastLog = text;
   };
+  const report = (newState: Status["state"], text: string) => {
+    state = newState;
+    tv.report({ state, text });
+  };
+  const say = (newState: Status["state"], text: string) => {
+    log(text);
+    report(newState, text);
+  };
 
-  async function end(now: number, why: string) {
-    log(why);
+  async function end(now: number, newState: Status["state"], why: string) {
+    say(newState, why);
     await cast?.stop();
     cast = null;
     idleSince = null;
@@ -57,52 +75,76 @@ export function createKeeper(tv: {
       : IDLE_MS;
   };
 
+  async function look(now: number) {
+    const showing = await tv.ask();
+    const wasLost = misses >= MISSES;
+    misses = showing ? 0 : misses + 1;
+
+    if (cast) {
+      if (!cast.isAlive()) return end(now, "failed", "The page stopped.");
+      if (!showing) {
+        if (misses >= MISSES) {
+          await end(now, "failed", "The Chromecast went away.");
+        }
+        return;
+      }
+      if (showing.idle) return end(now, "waiting", "The cast ended.");
+      if (showing.session !== cast.session) {
+        return end(now, "waiting", `${showing.app} took over.`);
+      }
+      report("casting", "Casting."); // An unexpected error may have come before this.
+      return;
+    }
+
+    if (!showing) {
+      idleSince = null;
+      if (misses >= MISSES) {
+        say("failed", "Can't find the Chromecast. Still looking.");
+      }
+      return;
+    }
+    if (!showing.idle) {
+      asked = false;
+      idleSince = null;
+      wait = IDLE_MS;
+      say("waiting", `Showing ${showing.app}. Waiting until it's idle.`);
+      return;
+    }
+    idleSince ??= now;
+    if (now - idleSince < wait) {
+      // A failure lasts until the next try, or it would come and go.
+      if (state !== "failed") {
+        report("waiting", "Idle. Waiting a while before casting.");
+      } else if (wasLost) {
+        report("failed", "Found the Chromecast again. Waiting to try again.");
+      }
+      return;
+    }
+    if (!asked && tv.isQuiet(now)) {
+      say("waiting", "Idle, but it's quiet hours. Waiting until they end.");
+      return;
+    }
+    try {
+      report("starting", "Starting a cast.");
+      cast = await tv.start();
+      asked = false;
+      startedAt = now;
+      say("casting", "Casting.");
+    } catch (error) {
+      say("failed", `Couldn't cast: ${(error as Error).message}`);
+      idleSince = null;
+      slowDown(true);
+    }
+  }
+
   return {
     /** Looks at the TV once, and starts or cleans up after a cast if needed. */
     async check(now: number) {
-      const showing = await tv.ask();
-      misses = showing ? 0 : misses + 1;
-
-      if (cast) {
-        if (!cast.isAlive()) return end(now, "The page stopped.");
-        if (!showing) {
-          if (misses >= MISSES) await end(now, "The Chromecast went away.");
-          return;
-        }
-        if (showing.idle) return end(now, "The cast ended.");
-        if (showing.session !== cast.session) {
-          return end(now, `${showing.app} took over.`);
-        }
-        return;
-      }
-
-      if (!showing) {
-        idleSince = null;
-        if (misses >= MISSES) log("Can't find the Chromecast. Still looking.");
-        return;
-      }
-      if (!showing.idle) {
-        asked = false;
-        idleSince = null;
-        wait = IDLE_MS;
-        log(`Showing ${showing.app}. Waiting until it's idle.`);
-        return;
-      }
-      idleSince ??= now;
-      if (now - idleSince < wait) return;
-      if (!asked && tv.isQuiet(now)) {
-        log("Idle, but it's quiet hours. Waiting until they end.");
-        return;
-      }
       try {
-        cast = await tv.start();
-        asked = false;
-        startedAt = now;
-        log("Casting.");
+        await look(now);
       } catch (error) {
-        log(`Couldn't cast: ${(error as Error).message}`);
-        idleSince = null;
-        slowDown(true);
+        report("failed", `Unexpected error: ${(error as Error).message}`);
+        throw error;
       }
     },
     async stop() {
