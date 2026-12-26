@@ -1,6 +1,6 @@
 import { statfs } from "node:fs/promises";
 import { cpus, freemem, totalmem } from "node:os";
-import type { PcStats } from "./types";
+import type { PcStats } from "../types";
 
 const GB = 2 ** 30;
 const DISK = process.env.SystemDrive ?? "";

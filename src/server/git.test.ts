@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readRepos } from "./git";
-import type { Repo, Repos } from "./types";
+import type { Repo, Repos } from "../types";
 
 // These run real git in throwaway repos, ignoring this PC's git settings.
 const settings = {

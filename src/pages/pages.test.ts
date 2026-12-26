@@ -9,7 +9,7 @@ import {
   test,
 } from "bun:test";
 import glance from "./glance.html";
-import type { Repo, State, Weather } from "./types";
+import type { Repo, State, Weather } from "../types";
 import wall from "./wall.html";
 
 // Starting a browser can take a few seconds on a busy PC.

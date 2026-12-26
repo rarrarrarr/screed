@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { age, splitByActivity } from "./activity";
-import type { Repo } from "./types";
+import type { Repo } from "../types";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

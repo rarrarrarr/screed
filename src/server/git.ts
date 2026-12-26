@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { gitHubName } from "./github";
-import type { Repo, Repos } from "./types";
+import type { Repo, Repos } from "../types";
 
 // Without this, `git status` may take the index lock and get in the way of a
 // commit running in the same repo.

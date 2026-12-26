@@ -1,4 +1,4 @@
-import type { GitHub, GitHubRepo } from "./types";
+import type { GitHub, GitHubRepo } from "../types";
 
 const TIMEOUT_MS = 20_000;
 

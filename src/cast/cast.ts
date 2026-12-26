@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { isQuiet, readSettings, type Tv } from "./cast-settings";
 import { askShowing, findChromecast } from "./chromecast";
 import { closeOnChromecast, openOnChromecast } from "./dashcast";
@@ -12,10 +12,11 @@ import { createRelay } from "./relay";
 
 const CHECK_MS = 10_000;
 const APPEAR_MS = 15_000;
-const SETTINGS_FILE =
-  process.env.CAST_FILE ?? join(import.meta.dir, "cast.toml");
+/** The top folder of the project, where settings are kept. */
+const PROJECT = resolve(import.meta.dir, "../..");
+const SETTINGS_FILE = process.env.CAST_FILE ?? join(PROJECT, "cast.toml");
 const SERVER = `http://127.0.0.1:${process.env.PORT ?? 4321}`;
-const FILES = join(import.meta.dir, ".cast");
+const FILES = join(PROJECT, ".cast");
 
 const stopping = new AbortController();
 const { signal } = stopping;
