@@ -167,6 +167,9 @@ sharing them.
   one, drafts included.
 - **Clock and weather** are the same as on Glance.
 
+If a screen loses the server, or hears nothing from it for 20 seconds, it says so and keeps
+trying to reconnect. The last data stays up until then.
+
 The server listens on this PC only. `bun run cast` passes pages on to your Chromecasts.
 
 ## Settings

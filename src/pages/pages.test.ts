@@ -21,6 +21,8 @@ const DAY = 24 * HOUR;
 
 let state: State;
 let socket: Bun.ServerWebSocket;
+/** Whether the server accepts connections but sends nothing. */
+let silent = false;
 
 const server = Bun.serve({
   hostname: "127.0.0.1",
@@ -35,7 +37,7 @@ const server = Bun.serve({
   websocket: {
     open(ws) {
       socket = ws;
-      ws.send(JSON.stringify(state));
+      if (!silent) ws.send(JSON.stringify(state));
     },
     message() {},
   },
@@ -567,21 +569,53 @@ describe("Dev wall", () => {
 });
 
 describe.each(["/", "/wall"] as const)("%s", (path) => {
+  /** Waits for the warning to show or go away, and returns its text. */
+  const waitForProblem = (hidden: boolean) =>
+    inPage(async (hidden) => {
+      const problem = document.querySelector<HTMLElement>("#problem")!;
+      while (problem.hidden !== hidden) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return problem.textContent;
+    }, hidden);
+
+  /** Moves the page's clock ahead, to save waiting. */
+  const skip = (ms: number) =>
+    inPage((ms) => {
+      const now = Date.now;
+      Date.now = () => now() + ms;
+    }, ms);
+
   test("says so when it loses the server, and recovers", async () => {
     await show(path, makeState());
     expect(await isHidden("#problem")).toBe(true);
-    const waitUntil = (hidden: boolean) =>
-      inPage(async (hidden) => {
-        const problem = document.querySelector<HTMLElement>("#problem")!;
-        while (problem.hidden !== hidden) {
-          await new Promise((resolve) => setTimeout(resolve, 10));
-        }
-        return problem.textContent;
-      }, hidden);
 
     socket.close();
-    expect(await waitUntil(false)).toStartWith("Reconnecting");
-    await waitUntil(true);
+    expect(await waitForProblem(false)).toStartWith("Reconnecting");
+    await waitForProblem(true);
+  });
+
+  test("says so when updates stop but the connection stays open", async () => {
+    await show(path, makeState());
+    const first = socket;
+    silent = true;
+    try {
+      await skip(10_000);
+      await Bun.sleep(1_500); // long enough for the page to check
+      expect(await isHidden("#problem")).toBe(true);
+
+      await skip(11_000);
+      expect(await waitForProblem(false)).toStartWith("Reconnecting");
+
+      // Connecting again isn't enough. The warning stays until there's new data.
+      while (socket === first) await Bun.sleep(10);
+      await Bun.sleep(100);
+      expect(await isHidden("#problem")).toBe(false);
+      socket.send(JSON.stringify(state));
+      await waitForProblem(true);
+    } finally {
+      silent = false;
+    }
   });
 
   test.each([1080, 940])(
