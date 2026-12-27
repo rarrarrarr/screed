@@ -2,6 +2,8 @@
 import type { GitHub, State, Weather } from "../types";
 
 const RECONNECT_MS = 3_000;
+/** The server sends PC stats every 5 seconds, so this is a few missed in a row. */
+const SILENT_MS = 20_000;
 /** Longer than two refreshes, so one missed refresh doesn't raise a warning. */
 const WEATHER_OLD_MS = 35 * 60_000;
 /** Longer than three refreshes, so one missed refresh doesn't raise a warning. */
@@ -57,15 +59,33 @@ function showProblem(text: string) {
   el("problem").hidden = text === "";
 }
 
-/** Calls `render` with every new state. Shows `problem` in #problem while disconnected. */
+/**
+ * Calls `render` with every new state. Shows `problem` in #problem while disconnected, or
+ * when nothing has arrived for a while.
+ */
 export function connect(render: (state: State) => void, problem: string) {
   const ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onmessage = (event) => {
-    showProblem("");
-    render(JSON.parse(event.data));
-  };
-  ws.onclose = () => {
+  let heardAt = Date.now();
+
+  const reconnect = () => {
+    clearInterval(watch);
+    // A dead connection can take a long time to close, so stop listening to it now.
+    ws.onmessage = ws.onclose = null;
+    ws.close();
     showProblem(problem);
     setTimeout(() => connect(render, problem), RECONNECT_MS);
   };
+
+  // A phone that slept or changed networks may never be told that its connection is dead.
+  // This compares times, because one long timer could stand still while the phone sleeps.
+  const watch = setInterval(() => {
+    if (Date.now() - heardAt > SILENT_MS) reconnect();
+  }, 1_000);
+
+  ws.onmessage = (event) => {
+    heardAt = Date.now();
+    showProblem("");
+    render(JSON.parse(event.data));
+  };
+  ws.onclose = reconnect;
 }
