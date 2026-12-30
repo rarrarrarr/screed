@@ -5,41 +5,20 @@ import { isQuiet, readSettings } from "./cast-settings";
 const SERVER = "http://127.0.0.1:4321";
 const read = (toml: string) => readSettings(toml, SERVER);
 
-test("the example file gives each TV its own screen and size", async () => {
+test("the example file gives each TV its own screen", async () => {
   const example = Bun.file(join(import.meta.dir, "../../cast.example.toml"));
   expect(read(await example.text())).toEqual([
     {
       name: "Living Room TV",
       url: `${SERVER}/`,
-      via: "dashcast",
-      width: 1920,
-      height: 1080,
       quiet: null,
     },
     {
       name: "Office TV",
       url: `${SERVER}/wall`,
-      via: "dashcast",
-      width: 1920,
-      height: 1080,
       quiet: { from: 23 * 60, to: 7 * 60 },
     },
-    {
-      name: "Kitchen TV",
-      url: `${SERVER}/`,
-      via: "chrome",
-      width: 1280,
-      height: 720,
-      quiet: null,
-    },
   ]);
-});
-
-test("Chrome can show any page on this PC, because it runs here", () => {
-  const [tv] = read(
-    '[[tv]]\nname = "A"\nvia = "chrome"\nurl = "http://localhost:3000"',
-  );
-  expect(tv?.url).toBe("http://localhost:3000/");
 });
 
 test("a TV can show a page from somewhere else", () => {
@@ -53,9 +32,7 @@ test.each([
   ['[[tv]]\nname = "A"\n[[tv]]\nname = "A"', "listed twice"],
   ['[[tv]]\nname = "A"\nresolution = "1280x720"', '"resolution"'],
   ['[[tv]]\nname = "A"\nurl = "file:///etc/passwd"', "web address"],
-  ['[[tv]]\nname = "A"\nvia = "chrome"\nsize = "big"', "size must look like"],
-  ['[[tv]]\nname = "A"\nsize = "1280x720"', 'size needs via = "chrome"'],
-  ['[[tv]]\nname = "A"\nvia = "catt"', "via must be"],
+  ['[[tv]]\nname = "A"\nvia = "chrome"', 'no setting called "via"'],
   ['[[tv]]\nname = "A"\nurl = "http://localhost:3000"', "a page on this PC"],
   ['[[tv]]\nname = "A"\nquiet = "11pm-7am"', "quiet must look like"],
   ['[[tv]]\nname = "A"\nquiet = "24:00-07:00"', "quiet must look like"],

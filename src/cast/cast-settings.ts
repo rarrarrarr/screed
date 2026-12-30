@@ -2,11 +2,6 @@ export type Tv = {
   /** The Chromecast's name, as in Google Home. */
   name: string;
   url: string;
-  /** What draws the page: the Chromecast itself, or a hidden Chrome on this PC. */
-  via: "dashcast" | "chrome";
-  /** For Chrome only. A Chromecast picks its own size. */
-  width: number;
-  height: number;
   /** When not to start a cast again, because that can turn the TV on. */
   quiet: Quiet | null;
 };
@@ -45,7 +40,7 @@ export function readSettings(toml: string, server: string): Tv[] {
   }
   const names = new Set<string>();
   return tvs.map((tv: Record<string, unknown>, i) => {
-    const { name, url = "/", via = "dashcast", size, quiet, ...others } = tv;
+    const { name, url = "/", quiet, ...others } = tv;
     if (typeof name !== "string" || name === "") {
       throw new Error(`TV ${i + 1} needs a name.`);
     }
@@ -60,34 +55,18 @@ export function readSettings(toml: string, server: string): Tv[] {
     if (!full || !/^https?:$/.test(full.protocol)) {
       throw wrong('url must be a path such as "/wall", or a web address.');
     }
-    if (via !== "dashcast" && via !== "chrome") {
-      throw wrong('via must be "dashcast" or "chrome".');
+    const isThisPc = /^(localhost|127\..*|\[::1\])$/.test(full.hostname);
+    if (isThisPc && full.origin !== server) {
+      throw wrong(
+        "a Chromecast can't open a page on this PC, except screed's.",
+      );
     }
-    if (via === "dashcast") {
-      if (size !== undefined) throw wrong('size needs via = "chrome".');
-      const isThisPc = /^(localhost|127\..*|\[::1\])$/.test(full.hostname);
-      if (isThisPc && full.origin !== server) {
-        throw wrong(
-          "a page on this PC that isn't screed's needs via = \"chrome\".",
-        );
-      }
-    }
-    const [, width, height] =
-      String(size ?? "1920x1080").match(/^(\d{3,4})x(\d{3,4})$/) ?? [];
-    if (!width || !height) throw wrong('size must look like "1920x1080".');
 
     const hours = quiet === undefined ? null : readQuiet(quiet);
     if (quiet !== undefined && !hours) {
       throw wrong('quiet must look like "23:00-07:00".');
     }
 
-    return {
-      name,
-      url: full.href,
-      via,
-      width: Number(width),
-      height: Number(height),
-      quiet: hours,
-    };
+    return { name, url: full.href, quiet: hours };
   });
 }

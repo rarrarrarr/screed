@@ -51,17 +51,15 @@ part does.
   user approved at every 2 minutes. Ask before sending GitHub anything else.
 - `cast.ts` is a separate program (`bun run cast`) that keeps a screen on each TV in
   `cast.toml`. `keep-casting.ts` decides when to cast, and must never take over a TV
-  that's in use. `dashcast.ts` has the Chromecast open the page itself, and
-  `headless.ts` casts it from a headless Chrome instead. All TVs use the one server.
-- With DashCast, `relay.ts` passes pages on to the Chromecasts. It's the only part that
+  that's in use. `dashcast.ts` has the Chromecast open the page itself, with an app
+  called DashCast. All TVs use the one server.
+- `relay.ts` passes pages on to the Chromecasts. It's the only part that
   listens on the network, which the user approved for listed Chromecasts only. Keep
   its checks: the caller's address, `GET` only, and the origin on `/ws`.
 - Pages must work in the Chromecast's own browser. A Chromecast Ultra has Chrome 90, and
   a 1280x720 page drawn at 1.5x, so 1920x1080 pixels.
-- Headless Chrome needs `--screen-info` to cast at full size. Without it the video is
-  800x450, however big the page is, and a screenshot doesn't show that.
-- End a cast by closing its Chrome, never with `Cast.stopCasting`. That closes
-  whatever is on the TV, even a video someone has just started.
+- End a cast with `closeOnChromecast`, which closes only the session it's given. Anything
+  else could close a video that someone has just started.
 - Starting a cast can turn the TV on, and the Chromecast's status is the same with the
   TV on or off (checked on a Chromecast Ultra). That's what `quiet` hours are for.
 - The clock runs in the page, so it keeps going if the server stops.
@@ -76,11 +74,11 @@ part does.
 
 - A 1080p TV with a Chromecast, seen from a few feet away, so small, data-dense
   layouts are fine.
-- `bun run cast` gets the page there, usually by having the Chromecast open it. The page
-  never gets clicks or key presses from the TV, so a screen must work without any
+- `bun run cast` gets the page there, by having the Chromecast open it. The page never
+  gets clicks or key presses from the TV, so a screen must work without any
   input.
-- Memory on the user's PC is tight. Showing Glance took about 250 MB with headless
-  Chrome, and no browser at all with DashCast.
+- Memory on the user's PC is tight, so casting mustn't need a browser there. A headless
+  Chrome showing Glance took about 250 MB.
 
 ## Checking a change
 
