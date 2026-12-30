@@ -68,30 +68,26 @@ to read:
 `casting` can't promise that someone can see the page:
 
 - A Chromecast doesn't say whether its TV is on.
-- With DashCast, it can take about a minute to notice that a page has stopped.
-- For a page that isn't screed's, DashCast says only that its app is open.
+- It can take about a minute to notice that a page has stopped.
+- For a page that isn't screed's, the Chromecast says only that DashCast is open.
 
 The file is replaced whole, and only when something changes. It's deleted as soon as
 `cast` is told to stop. If `cast` is killed or crashes, an old one stays, so trust it
 only while `cast` is running.
 
-### Ways to show a page
+### DashCast
 
-There are two, set by `via`:
-
-- **`"dashcast"`**, unless set. The Chromecast opens the page itself, so this PC needs
-  no browser. It uses [DashCast](https://github.com/madmod/dashcast), a free, open
-  source Chromecast app that someone else runs, and needs the internet to start. The
-  page has to work in the Chromecast's browser, which can be old.
-- **`"chrome"`**. A hidden Chrome on this PC draws the page and sends it as video. It
-  takes about 250 MB of memory for each TV, and needs Chrome. Use it if DashCast stops
-  working, or for a page that the Chromecast can't show.
+The Chromecast opens the page itself, so this PC needs no browser. It uses
+[DashCast](https://github.com/madmod/dashcast), a free, open source Chromecast app that
+someone else runs, and needs the internet to start. The page has to work in the
+Chromecast's browser, which can be old. It can be one of screed's or on the web. Any other
+`localhost` page is refused, because to the Chromecast that address means itself.
 
 ### Firewall
 
-With DashCast, the Chromecast has to reach this PC, on port 4399. `cast.ts` answers
-only the Chromecasts it's casting to, and refuses everyone else. The server itself
-still accepts only this PC.
+The Chromecast has to reach this PC, on port 4399. `cast.ts` answers only the
+Chromecasts it's casting to, and refuses everyone else. The server itself still accepts
+only this PC.
 
 If it says "the Chromecast can't reach this PC", a firewall is the likely reason.
 Windows asks about this the first time. If that was closed or cancelled, Windows
@@ -190,5 +186,4 @@ which git ignores.
 - `CAST_FOLDER`: where `bun run cast` keeps its files. `.cast` in this folder unless
   set.
 - `CAST_PORT`: where Chromecasts connect to `bun run cast`. 4399 unless set.
-- `CHROME_PATH`: which Chrome `bun run cast` uses, if it can't find it.
 - `REPOS_ROOT`: the folder to scan for repos. The parent of this one unless set.

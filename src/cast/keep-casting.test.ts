@@ -36,7 +36,7 @@ beforeEach(() => {
       starts++;
       if (!works) throw new Error("no");
       const session = `ours ${starts}`;
-      showing = { idle: false, app: "Chrome Mirroring", session };
+      showing = { idle: false, app: "DashCast", session };
       alive = true;
       return {
         session,
@@ -121,7 +121,7 @@ test("a missed answer or two doesn't end the cast", async () => {
   expect([starts, stops]).toEqual([1, 0]);
 });
 
-test("starts a fresh Chrome if Chrome stops", async () => {
+test("starts a new cast if the page stops", async () => {
   await pass(5 * IDLE_MS);
   alive = false;
   await pass(10_000);

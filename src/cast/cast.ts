@@ -7,7 +7,6 @@ import { join, resolve } from "node:path";
 import { isQuiet, readSettings, type Tv } from "./cast-settings";
 import { askShowing, findChromecast } from "./chromecast";
 import { closeOnChromecast, openOnChromecast } from "./dashcast";
-import { openPage } from "./headless";
 import { type Cast, createKeeper } from "./keep-casting";
 import { log, startLog } from "../log";
 import { createRelay } from "./relay";
@@ -28,10 +27,10 @@ const { signal } = stopping;
 const relay = createRelay(SERVER, Number(process.env.CAST_PORT ?? 4399));
 
 /** Waits for `done`, but not after being told to stop. */
-async function appears(done: () => Promise<boolean> | boolean) {
+async function appears(done: () => boolean) {
   const giveUpAt = Date.now() + APPEAR_MS;
   while (!signal.aborted && Date.now() < giveUpAt) {
-    if (await done()) return true;
+    if (done()) return true;
     await Bun.sleep(500);
   }
   return false;
@@ -64,7 +63,11 @@ async function watch(tv: Tv) {
     return address;
   };
 
-  async function startDashCast(): Promise<Cast> {
+  async function start(): Promise<Cast> {
+    // Or the TV would show an error page.
+    const response = await fetch(tv.url).catch(() => null);
+    if (!response?.ok) throw new Error(`${tv.url} isn't working.`);
+
     const chromecast = await checkFree();
     const { origin, pathname, search, hash } = new URL(tv.url);
     const isOurs = origin === SERVER;
@@ -89,35 +92,6 @@ async function watch(tv: Tv) {
     }
     const isAlive = () => !isOurs || relay.hearsFrom(chromecast);
     return { session, isAlive, stop };
-  }
-
-  async function startChrome(): Promise<Cast> {
-    // One Chrome each, so TVs can have different sizes and one can't break another.
-    const page = await openPage(tv, join(FILES, id));
-    // So that Ctrl+C doesn't have to wait for the cast to start first.
-    signal.addEventListener("abort", page.close, { once: true });
-    try {
-      await checkFree();
-      await page.cast();
-      let session = "";
-      await appears(async () => {
-        const showing = await ask();
-        if (showing && !showing.idle) ({ session } = showing);
-        return session !== "" || !page.isAlive();
-      });
-      if (!session) throw new Error("nothing appeared on the TV.");
-      return { session, isAlive: page.isAlive, stop: page.close };
-    } catch (error) {
-      await page.close();
-      throw error;
-    }
-  }
-
-  async function start() {
-    // Or the TV would show an error page.
-    const response = await fetch(tv.url).catch(() => null);
-    if (!response?.ok) throw new Error(`${tv.url} isn't working.`);
-    return tv.via === "chrome" ? startChrome() : startDashCast();
   }
 
   const keeper = createKeeper({
