@@ -11,6 +11,8 @@ let works: boolean;
 let quiet: boolean;
 let broken: boolean;
 let starts: number;
+/** Whether each start was told to take over. */
+let takeOvers: boolean[];
 let stops: number;
 let logs: string[];
 /** What it reported, without repeats. */
@@ -24,16 +26,23 @@ beforeEach(() => {
   alive = works = true;
   quiet = broken = false;
   starts = stops = now = 0;
+  takeOvers = [];
   logs = [];
   statuses = [];
   lastStatus = null;
-  keeper = createKeeper({
+  keeper = create(false);
+});
+
+const create = (takeOver: boolean) =>
+  createKeeper({
+    takeOver,
     ask: async () => {
       if (broken) throw new Error("oops");
       return showing;
     },
-    start: async () => {
+    start: async (takeOver) => {
       starts++;
+      takeOvers.push(takeOver);
       if (!works) throw new Error("no");
       const session = `ours ${starts}`;
       showing = { idle: false, app: "DashCast", session };
@@ -51,7 +60,6 @@ beforeEach(() => {
       lastStatus = status;
     },
   });
-});
 
 /** The states it has gone through since the last call, without repeats. */
 function states() {
@@ -79,6 +87,72 @@ test("never interrupts something else, and waits a minute after it ends", async 
   expect(starts).toBe(0);
   await pass(10_000);
   expect(starts).toBe(1);
+});
+
+test("takes over from something else when asked to", async () => {
+  keeper = create(true);
+  showing = VIDEO;
+  await pass(10_000);
+  expect(takeOvers).toEqual([true]);
+  expect(logs).toEqual(["Taking over from YouTube.", "Casting."]);
+  expect(states()).toEqual(["starting", "casting"]);
+});
+
+test("takes over in quiet hours too", async () => {
+  keeper = create(true);
+  quiet = true;
+  showing = VIDEO;
+  await pass(10_000);
+  expect(takeOvers).toEqual([true]);
+});
+
+test("takes over once the Chromecast is found", async () => {
+  keeper = create(true);
+  showing = null;
+  await pass(5 * IDLE_MS);
+  expect(starts).toBe(0);
+  showing = VIDEO;
+  await pass(10_000);
+  expect(takeOvers).toEqual([true]);
+});
+
+test("gives way after taking over, and waits until it's idle for a minute", async () => {
+  keeper = create(true);
+  showing = VIDEO;
+  await pass(5 * IDLE_MS);
+  showing = { ...VIDEO, session: "another video" };
+  await pass(60 * IDLE_MS);
+  expect([starts, stops]).toEqual([1, 1]);
+  showing = IDLE;
+  await pass(IDLE_MS);
+  expect(starts).toBe(1);
+  await pass(10_000);
+  expect(takeOvers).toEqual([true, false]);
+});
+
+test("doesn't take over again if that cast fails", async () => {
+  keeper = create(true);
+  works = false;
+  showing = VIDEO;
+  await pass(10_000);
+  expect(states()).toEqual(["starting", "failed"]);
+  works = true;
+  await pass(60 * IDLE_MS);
+  expect(takeOvers).toEqual([true]);
+  expect(states()).toEqual(["waiting"]);
+  showing = IDLE;
+  await pass(2 * IDLE_MS);
+  expect(takeOvers).toEqual([true, false]);
+});
+
+test("an idle TV uses up taking over, even if that cast fails", async () => {
+  keeper = create(true);
+  works = false;
+  await pass(10_000);
+  works = true;
+  showing = VIDEO;
+  await pass(60 * IDLE_MS);
+  expect(takeOvers).toEqual([true]);
 });
 
 test("a short gap between videos doesn't count as idle", async () => {

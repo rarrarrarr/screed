@@ -50,9 +50,10 @@ part does.
 - GitHub data comes from one read-only query through the `gh` command, which the
   user approved at every 2 minutes. Ask before sending GitHub anything else.
 - `cast.ts` is a separate program (`bun run cast`) that keeps a screen on each TV in
-  `cast.toml`. `keep-casting.ts` decides when to cast, and must never take over a TV
-  that's in use. `dashcast.ts` has the Chromecast open the page itself, with an app
-  called DashCast. All TVs use the one server.
+  `cast.toml`. `keep-casting.ts` decides when to cast. It must never take over a TV
+  that's in use, except with `--take-over`, and then only the first time the Chromecast
+  answers. A retry must never interrupt a video. `dashcast.ts` has the Chromecast open
+  the page itself, with an app called DashCast. All TVs use the one server.
 - `relay.ts` passes pages on to the Chromecasts. It's the only part that
   listens on the network, which the user approved for listed Chromecasts only. Keep
   its checks: the caller's address, `GET` only, and the origin on `/ws`.
