@@ -1,5 +1,6 @@
 // Keeps a screen on each TV in cast.toml, until you press Ctrl+C. With
-// --stop-with-stdin, closing its standard input stops it too.
+// --stop-with-stdin, closing its standard input stops it too. With --take-over, the
+// first cast to each TV replaces whatever is on it.
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -56,19 +57,20 @@ async function watch(tv: Tv) {
     return showing;
   };
   /** Starting takes a while, and someone may have used the TV since the last look. */
-  const checkFree = async () => {
-    if (signal.aborted || !(await ask())?.idle || !address) {
-      throw new Error("the TV is no longer free.");
-    }
+  const checkFree = async (takeOver: boolean) => {
+    const isFree = !signal.aborted && (takeOver || (await ask())?.idle);
+    // Checked last, so that being told to stop doesn't cost someone their video.
+    if (signal.aborted) throw new Error("it was told to stop.");
+    if (!isFree || !address) throw new Error("the TV is no longer free.");
     return address;
   };
 
-  async function start(): Promise<Cast> {
+  async function start(takeOver: boolean): Promise<Cast> {
     // Or the TV would show an error page.
     const response = await fetch(tv.url).catch(() => null);
     if (!response?.ok) throw new Error(`${tv.url} isn't working.`);
 
-    const chromecast = await checkFree();
+    const chromecast = await checkFree(takeOver);
     const { origin, pathname, search, hash } = new URL(tv.url);
     const isOurs = origin === SERVER;
     const session = await openOnChromecast(chromecast, (thisPc) =>
@@ -97,6 +99,7 @@ async function watch(tv: Tv) {
   const keeper = createKeeper({
     ask,
     start,
+    takeOver: process.argv.includes("--take-over"),
     isQuiet: (now) => isQuiet(tv, new Date(now)),
     log: (text) => log.info(`${tv.name}: ${text}`),
     report: (status) => statusFile.set(tv.name, status),

@@ -22,9 +22,9 @@ This keeps a screen on each TV listed in `cast.toml`, with no window or tab to k
 open. Copy `cast.example.toml` to start one. Each TV has its own screen, and they all
 share one server.
 
-- It starts straight away on a TV whose Chromecast is idle. It never takes over from
-  something else, such as a video. It waits until the Chromecast has been idle for a
-  minute.
+- It starts straight away on a TV whose Chromecast is idle. If something else is on, such
+  as a video, it waits until the Chromecast has been idle for a minute. Only
+  `--take-over` changes that, and only once (see below).
 - If a cast drops, it starts again after the same minute. If casts keep failing, it
   waits longer each time, up to 16 minutes.
 - **To get the TV back**, press Ctrl+C. Stopping the cast from a phone works only for
@@ -39,6 +39,15 @@ share one server.
 - It keeps its files in `.cast`, which git ignores. It's safe to delete while this is
   stopped.
 
+To replace whatever is on the TVs, even a video, add `--take-over`:
+
+    bun run cast --take-over
+
+It's for when someone has just asked for the TV. It applies to every TV in `cast.toml`,
+once for each: the first time its Chromecast answers, even if that cast then fails, or
+the Chromecast takes a long time to be found. After that, `cast` gives way to anything
+else as usual, and a later try never interrupts a video.
+
 To run it from another program, with no terminal, add `--stop-with-stdin` and give it a
 pipe as its standard input:
 
@@ -46,7 +55,7 @@ pipe as its standard input:
 
 Closing the pipe then stops it just as Ctrl+C does, and takes the page off the TV. That
 also happens if the other program crashes. Killing `cast` instead leaves the page on the
-TV. Without the flag, it ignores standard input.
+TV. Without `--stop-with-stdin`, it ignores standard input.
 
 ### Is it on the TV?
 

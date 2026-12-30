@@ -27,11 +27,14 @@ export type Status = {
  * Decides when to cast to one TV: straight away if it's idle, and again whenever
  * it has been idle for a minute, except in quiet hours. Those don't count until the
  * first cast starts or something else is on the TV. It never takes over from
- * something else.
+ * something else, except once at the start with `takeOver`.
  */
 export function createKeeper(tv: {
   ask: () => Promise<Showing | null>;
-  start: () => Promise<Cast>;
+  /** Must check that the TV is still idle, unless it's told to take over. */
+  start: (takeOver: boolean) => Promise<Cast>;
+  /** Someone has just asked for the TV, so the first cast replaces what's on it. */
+  takeOver: boolean;
   isQuiet: (now: number) => boolean;
   log: (text: string) => void;
   /** Called often, even if nothing has changed. */
@@ -45,6 +48,7 @@ export function createKeeper(tv: {
   // Someone has just run this, so they want a cast now, even in quiet hours. That
   // lasts until they get one, or the TV turns out to be in use.
   let asked = true;
+  let { takeOver } = tv;
   let lastLog = "";
   let state: Status["state"] = "starting";
 
@@ -103,7 +107,11 @@ export function createKeeper(tv: {
       }
       return;
     }
-    if (!showing.idle) {
+    // Used up by the first answer, even if the cast then fails. A later try could
+    // interrupt a video that someone started since.
+    const takingOver = takeOver;
+    takeOver = false;
+    if (!showing.idle && !takingOver) {
       asked = false;
       idleSince = null;
       wait = IDLE_MS;
@@ -125,8 +133,9 @@ export function createKeeper(tv: {
       return;
     }
     try {
+      if (!showing.idle) log(`Taking over from ${showing.app}.`);
       report("starting", "Starting a cast.");
-      cast = await tv.start();
+      cast = await tv.start(takingOver);
       asked = false;
       startedAt = now;
       say("casting", "Casting.");
