@@ -9,7 +9,7 @@ import {
   test,
 } from "bun:test";
 import glance from "./glance.html";
-import type { PullRequest, Repo, State, Video, Weather } from "../types";
+import type { PullRequest, Repo, Repos, State, Video, Weather } from "../types";
 import wall from "./wall.html";
 
 // Starting a browser can take a few seconds on a busy PC.
@@ -164,6 +164,12 @@ const repo = (name: string, more: Partial<Repo> = {}): Repo => ({
   ...more,
 });
 
+const repos = (ok: Repo[], failed: string[] = []): Repos => ({
+  ok,
+  failed,
+  checkedAt: Date.now(),
+});
+
 const pull = (
   number: number,
   status: PullRequest["status"],
@@ -191,7 +197,7 @@ const weather = (more: Partial<Weather> = {}): Weather => ({
 });
 
 const makeState = (more: Partial<State> = {}): State => ({
-  repos: { ok: [repo("alpha")], failed: [] },
+  repos: repos([repo("alpha")]),
   gitHub: { fetchedAt: Date.now(), repos: {} },
   weather: weather(),
   weatherSetUp: true,
@@ -232,7 +238,11 @@ const crowdedState = (active: number, quiet: number) => {
     });
   });
   return makeState({
-    repos: { ok, failed: ["a-repo-that-git-could-not-read"] },
+    repos: {
+      ok,
+      failed: ["a-repo-that-git-could-not-read"],
+      checkedAt: Date.now() - HOUR,
+    },
     gitHub: {
       fetchedAt: Date.now() - HOUR,
       repos: Object.fromEntries(
@@ -394,7 +404,7 @@ describe("Glance", () => {
       repo("few", { changes: 1 }),
       repo("many", { changes: 20, branch: "big-idea" }),
     ];
-    await show("/", makeState({ repos: { ok, failed: ["broken"] } }));
+    await show("/", makeState({ repos: repos(ok, ["broken"]) }));
     expect(await texts("#repo-totals")).toEqual([
       "6 total · 2 changed · 1 ahead",
     ]);
@@ -434,7 +444,7 @@ describe("Glance", () => {
         },
       },
     };
-    await show("/", makeState({ repos: { ok, failed: [] }, gitHub }));
+    await show("/", makeState({ repos: repos(ok), gitHub }));
     expect(await texts(".divider")).toEqual([
       "Pull requests · 2 more",
       "Changed or ahead",
@@ -482,6 +492,45 @@ describe("Glance", () => {
   });
 });
 
+test.each([
+  ["/", "#repo-totals.attention"],
+  ["/wall", "#repos-old:not([hidden])"],
+] as const)(
+  "%s marks old repo data, even with no news",
+  async (path, label) => {
+    await show(path, makeState());
+    expect(await texts(label)).toEqual([]);
+
+    // The page's own clock notices, with nothing new from the server.
+    const later = (ms: number) =>
+      inPage(async (ms) => {
+        const RealDate = Date;
+        const time = RealDate.now() + ms;
+        RealDate.now = () => time;
+        window.Date = class extends RealDate {
+          constructor(...args: [] | [number]) {
+            super(args[0] ?? time);
+          }
+        } as DateConstructor;
+        await new Promise((resolve) => setTimeout(resolve, 1_100));
+        window.Date = RealDate;
+      }, ms);
+    silent = true;
+    try {
+      await later(3 * MINUTE);
+    } finally {
+      silent = false;
+    }
+    expect(await texts(label)).toEqual([
+      expect.stringMatching(/^Old repo data, from \d+:\d\d\s[AP]M$/),
+    ]);
+
+    // A new check takes the label away again.
+    await show(path, makeState());
+    expect(await texts(label)).toEqual([]);
+  },
+);
+
 describe("Dev wall", () => {
   test("gives active repos a card and lists the others", async () => {
     const quiet = { time: Date.now() - 15 * DAY, subject: "Long ago" };
@@ -498,7 +547,7 @@ describe("Dev wall", () => {
     await show(
       "/wall",
       makeState({
-        repos: { ok, failed: ["broken"] },
+        repos: repos(ok, ["broken"]),
         gitHub: {
           fetchedAt: Date.now(),
           repos: {
@@ -541,7 +590,7 @@ describe("Dev wall", () => {
         },
       },
     };
-    await show("/wall", makeState({ repos: { ok, failed: [] }, gitHub }));
+    await show("/wall", makeState({ repos: repos(ok), gitHub }));
     expect(await texts(".card .pull")).toEqual(["#8 checks failing+1"]);
     expect(await texts(".card .foot")).toEqual(["2h ago3 PRs✓ passing"]);
     expect(await texts(".quiet-repo")).toEqual(["quiet#2 ready to merge"]);
@@ -550,7 +599,7 @@ describe("Dev wall", () => {
   test("shows HTML in a commit message as text", async () => {
     const subject = `Use <b>bold</b> <img src="x"> & more`;
     const ok = [repo("alpha", { lastCommit: { time: Date.now(), subject } })];
-    await show("/wall", makeState({ repos: { ok, failed: [] } }));
+    await show("/wall", makeState({ repos: repos(ok) }));
     expect(await texts(".subject")).toEqual([subject]);
     expect(await texts(".card b, .card img")).toEqual([]);
   });
@@ -828,10 +877,12 @@ describe.each(["/", "/wall"] as const)("%s", (path) => {
     "fits a window 1920 wide and %i high",
     async (height) => {
       for (const next of [
-        makeState({ repos: { ok: [], failed: [] } }),
+        makeState({ repos: repos([]) }),
         makeState(),
         crowdedState(7, 4), // the most cards in 2 rows
         crowdedState(8, 4),
+        // With the totals, which the label for old data replaces on Glance.
+        { ...crowdedState(8, 4), repos: repos(crowdedState(8, 4).repos!.ok) },
         // More long names than this don't fit under 14 cards on Dev wall.
         crowdedState(14, 6),
       ]) {

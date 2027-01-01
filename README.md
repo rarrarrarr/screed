@@ -191,7 +191,9 @@ sharing them.
 - **Repos:** every git repo next to this folder, checked every 30 seconds. Ones
   with changes or unpushed commits (↑) are listed first. Read-only, and it never
   fetches, so ↑ and ↓ are as of each repo's last fetch. A branch with no
-  upstream is not counted as ahead.
+  upstream is not counted as ahead. A repo that takes over 15 seconds is listed as
+  "can't read", so it can't hold up the others. If the checks stop working altogether,
+  the last data stays up, and after 2 minutes it's marked old in place of the totals.
 - **Pull requests:** listed above the repos when there are any to show, up to 8, with
   the most pressing first. Each says what it needs:
   - **has conflicts** or **checks failing**
@@ -214,7 +216,7 @@ sharing them.
   whose `origin` is there. "Passing" is about the newest commit on GitHub's
   default branch, not about what's on this PC. This is read-only, and uses the
   login of the [GitHub CLI](https://cli.github.com/). Without `gh`, the cards
-  show only what git knows. Old data is marked after 7 minutes.
+  show only what git knows. Old data is marked after 7 minutes, and what git knows after 2.
 - **The most pressing pull request** in each repo is shown too, with what it needs, as
   on Glance. "+2" after it means there are two more like that. "3 PRs" counts every open
   one, drafts included.
