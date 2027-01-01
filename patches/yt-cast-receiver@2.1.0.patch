@@ -1,0 +1,106 @@
+diff --git a/dist/lib/app/BindParams.js b/dist/lib/app/BindParams.js
+index e104ecad899f926e6ea3e99f6a02251fe6ddf4ba..f4cd6bb9d0d9f69803c4beb8a6c14e0d5b611bef 100644
+--- a/dist/lib/app/BindParams.js
++++ b/dist/lib/app/BindParams.js
+@@ -128,7 +128,8 @@ class BindParams {
+             VER: this.VER,
+             v: this.v,
+             zx: __classPrivateFieldGet(this, _BindParams_instances, "m", _BindParams_generateZX).call(this),
+-            t: this.t
++            t: this.t,
++            ...(this.screenIdSecret ? { screenIdSecret: this.screenIdSecret, enforce_screen_id_secret_validation: 'true' } : {})
+         };
+         let params;
+         switch (type) {
+diff --git a/dist/lib/app/RPCConnection.js b/dist/lib/app/RPCConnection.js
+index dbad7a2b3ff97b81e861670706b1a7042587a417..79946caa32baf01f83661fbeb47792d91b6c6234 100644
+--- a/dist/lib/app/RPCConnection.js
++++ b/dist/lib/app/RPCConnection.js
+@@ -101,7 +101,14 @@ _RPCConnection_bindParams = new WeakMap(), _RPCConnection_logger = new WeakMap()
+         }), "f");
+         __classPrivateFieldGet(this, _RPCConnection_reader, "f").on('line', (line) => {
+             if (__classPrivateFieldGet(this, _RPCConnection_status, "f") === 'connected') {
+-                const messages = Message.parseIncoming(line);
++                let messages;
++                try {
++                    messages = Message.parseIncoming(line);
++                }
++                catch (error) {
++                    __classPrivateFieldGet(this, _RPCConnection_logger, "f").error('[yt-cast-receiver] Could not read a message:', error);
++                    return;
++                }
+                 if (messages.length > 0) {
+                     this.emit('messages', messages);
+                 }
+diff --git a/dist/lib/app/Session.js b/dist/lib/app/Session.js
+index b80b4471be589bf801ebfc1fb0bcbb978fb5d746..d385b6100695c81293b8685c1a45bd5162bd66a3 100644
+--- a/dist/lib/app/Session.js
++++ b/dist/lib/app/Session.js
+@@ -280,7 +280,10 @@ class Session extends EventEmitter {
+             'pairing_code': code,
+             'screen_id': __classPrivateFieldGet(this, _Session_screen, "f").id,
+             'screen_name': __classPrivateFieldGet(this, _Session_screen, "f").name,
+-            'device_id': __classPrivateFieldGet(this, _Session_bindParams, "f").id
++            'device_id': __classPrivateFieldGet(this, _Session_bindParams, "f").id,
++            screenId: __classPrivateFieldGet(this, _Session_screen, "f").id,
++            screenIdSecret: __classPrivateFieldGet(this, _Session_bindParams, "f").screenIdSecret,
++            enforce_screen_id_secret_validation: 'true'
+         });
+         const url = URLS.REGISTER_PAIRING_CODE;
+         let response;
+@@ -399,7 +402,7 @@ _Session_client = new WeakMap(), _Session_screen = new WeakMap(), _Session_bindP
+         __classPrivateFieldSet(this, _Session_loungeTokenRefreshTimer, null, "f");
+     }
+ }, _Session_generateScreenId = async function _Session_generateScreenId() {
+-    const url = URLS.GENERATE_SCREEN_ID;
++    const url = URLS.GENERATE_SCREEN_ID + '?enable_screen_id_secret_generation=true';
+     let response;
+     try {
+         response = await fetch(url);
+@@ -408,7 +411,8 @@ _Session_client = new WeakMap(), _Session_screen = new WeakMap(), _Session_bindP
+         throw new ConnectionError(`(${__classPrivateFieldGet(this, _Session_client, "f").name}) Connection error in generating screen Id`, url, error);
+     }
+     try {
+-        const screenId = await response.text();
++        const { screenId, screenIdSecret } = JSON.parse(await response.text());
++        __classPrivateFieldGet(this, _Session_bindParams, "f").screenIdSecret = screenIdSecret;
+         __classPrivateFieldGet(this, _Session_logger, "f").debug(`[yt-cast-receiver] (${__classPrivateFieldGet(this, _Session_client, "f").name}) Obtained screen ID: ${screenId}`);
+         return screenId;
+     }
+diff --git a/dist/lib/app/YouTubeApp.js b/dist/lib/app/YouTubeApp.js
+index b03613a26b28b0d481128364dc2e657bd6ba9164..1e471c3bc8f08197535dd280067cca732b2a11d3 100644
+--- a/dist/lib/app/YouTubeApp.js
++++ b/dist/lib/app/YouTubeApp.js
+@@ -18,7 +18,6 @@ import Session from './Session.js';
+ import Sender from './Sender.js';
+ import { AppError, SenderConnectionError, IncompleteAPIDataError } from '../utils/Errors.js';
+ import { AUTOPLAY_MODES, STATUSES, CONF_DEFAULTS, PLAYER_STATUSES, CLIENTS, MUTE_POLICIES, RESET_PLAYER_ON_DISCONNECT_POLICIES } from '../Constants.js';
+-import DefaultPlaylistRequestHandler from './DefaultPlaylistRequestHandler.js';
+ /**
+  * @internal
+  *
+@@ -64,7 +63,7 @@ class YouTubeApp extends EventEmitter {
+         __classPrivateFieldSet(this, _YouTubeApp_player, player, "f");
+         __classPrivateFieldGet(this, _YouTubeApp_player, "f").setLogger(options.logger);
+         __classPrivateFieldGet(this, _YouTubeApp_player, "f").queue.setLogger(options.logger);
+-        __classPrivateFieldGet(this, _YouTubeApp_player, "f").queue.setRequestHandler(options.playlistRequestHandler || new DefaultPlaylistRequestHandler());
++        __classPrivateFieldGet(this, _YouTubeApp_player, "f").queue.setRequestHandler(options.playlistRequestHandler);
+         __classPrivateFieldGet(this, _YouTubeApp_player, "f").queue.requestHandler.setLogger(options.logger);
+         __classPrivateFieldSet(this, _YouTubeApp_playerStateListener, __classPrivateFieldGet(this, _YouTubeApp_instances, "m", _YouTubeApp_handlePlayerStateEvent).bind(this), "f");
+         this.enableAutoplayOnConnect(options.enableAutoplayOnConnect !== undefined ? options.enableAutoplayOnConnect : true);
+diff --git a/package.json b/package.json
+index c09df9a0463f2879df862c7b150433fa67ea42da..e8966e26102e4c2a03e6efbc7a10ff4ef39a643e 100644
+--- a/package.json
++++ b/package.json
+@@ -12,7 +12,10 @@
+     "example": "npx tsx ./example/index.ts",
+     "example:no-ui": "npx tsx ./example/index.ts --no-ui"
+   },
+-  "exports": "./dist/index.js",
++  "exports": {
++    ".": "./dist/index.js",
++    "./dist/*": "./dist/*"
++  },
+   "types": "./dist/index.d.ts",
+   "author": "Patrick Kan <patrickkfkan@gmail.com> (https://github.com/patrickkfkan)",
+   "repository": {

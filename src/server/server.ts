@@ -10,6 +10,7 @@ import { LONGEST_MESSAGE, readPlayerMessage } from "../player-message";
 import type { State } from "../types";
 import wall from "../pages/wall.html";
 import { fetchWeather } from "./weather";
+import type { startYouTube } from "./youtube";
 
 startLog("server");
 
@@ -21,6 +22,10 @@ const REPOS_ROOT = process.env.REPOS_ROOT ?? resolve(PROJECT, "..");
 const WEATHER_LOCATION = process.env.WEATHER_LOCATION ?? "";
 const HISTORY_FILE =
   process.env.HISTORY_FILE ?? join(PROJECT, "history.sqlite");
+
+/** What phones call this PC when they cast YouTube to it. They can't if it's empty. */
+const YOUTUBE_NAME = process.env.YOUTUBE_NAME?.trim() ?? "";
+const YOUTUBE_PORT = Number(process.env.YOUTUBE_PORT ?? 4400);
 
 const PC_REFRESH_MS = 5_000;
 const GIT_REFRESH_MS = 30_000;
@@ -49,6 +54,7 @@ type PageInfo = { isOnTv: boolean };
 const players: Bun.ServerWebSocket<PageInfo>[] = [];
 
 const player = createPlayer(() => sendState());
+let youTube: ReturnType<typeof startYouTube> | null = null;
 
 /** Sends the state to every page, and tells the player that it's the one. */
 function sendState() {
@@ -60,9 +66,11 @@ function sendState() {
 function choosePlayer() {
   players[0]?.unsubscribe("state"); // It gets its own, in sendState().
   sendState();
-  if (players.length > 0) return;
+  if (players.length > 0) return youTube?.setOnTv(true);
   setTimeout(() => {
-    if (players.length === 0) player.stop();
+    if (players.length > 0) return;
+    youTube?.setOnTv(false);
+    player.stop();
   }, PLAYER_GONE_MS);
 }
 
@@ -181,6 +189,16 @@ if (state.weatherSetUp) {
   );
 } else {
   log.warn("No weather: WEATHER_LOCATION is not set. See README.md.");
+}
+if (YOUTUBE_NAME) {
+  try {
+    // Loaded only when it's used, so that screed still runs without the package.
+    const { startYouTube } = await import("./youtube");
+    youTube = startYouTube({ name: YOUTUBE_NAME, port: YOUTUBE_PORT, player });
+    youTube.setOnTv(players.length > 0);
+  } catch (error) {
+    log.error("Phones can't cast to Glance:", error);
+  }
 }
 log.info(`Glance:   ${server.url}`);
 log.info(`Dev wall: ${server.url}wall`);

@@ -1,7 +1,7 @@
 # screed
 
 A dashboard for TVs and spare monitors, built on Bun. Running it needs no
-other packages.
+other packages, except to [cast YouTube to Glance](#casting-youtube-to-glance).
 
     bun start      # Glance at http://127.0.0.1:4321, Dev wall at /wall
     bun run dev    # same, updating open pages and the server as you edit
@@ -117,6 +117,43 @@ Defender Firewall. This, in PowerShell as administrator, lets in one Chromecast:
     New-NetFirewallRule -DisplayName 'screed' -Direction Inbound -Action Allow `
       -Protocol TCP -LocalPort 4399 -Profile Private -RemoteAddress <its address>
 
+## Casting YouTube to Glance
+
+While `bun run cast` has Glance on a TV, a phone can cast YouTube videos to it, as it
+would to a Chromecast. The video takes the place of the clock and weather, and the rest of
+the dashboard stays up. To set it up:
+
+1. Run `bun install`, for the one package this needs.
+2. Set `YOUTUBE_NAME` to what phones should call it, such as `Glance`, and restart the
+   server.
+3. Let phones through the firewall. On Windows, in PowerShell as administrator:
+
+       New-NetFirewallRule -DisplayName 'screed: phones find Glance' -Direction Inbound `
+         -Action Allow -Protocol UDP -LocalPort 1900 -Profile Private -RemoteAddress LocalSubnet
+       New-NetFirewallRule -DisplayName 'screed: phones connect' -Direction Inbound `
+         -Action Allow -Protocol TCP -LocalPort 4400 -Profile Private -RemoteAddress LocalSubnet
+
+   As above, "Block" rules for `bun.exe` win over these.
+
+Then tap the cast button in the YouTube app, with the phone on the same network, and pick
+that name. Your Chromecast is in the list too, and picking that replaces the dashboard.
+
+- **Pausing, jumping, volume and the queue** work from the phone. The music goes on when
+  the phone sleeps. Disconnecting in the app brings the clock and weather back.
+- **Some videos can't play here**, because their owners don't allow it outside YouTube.
+  Glance says so, and goes on to the next one after 8 seconds.
+- **There may be ads.** The video plays in YouTube's own player, without your account.
+- **Glance is in the phone's list only while it's on a TV.** With several TVs, the first
+  one plays the video.
+- **After the server restarts**, pick Glance on the phone again.
+- **Anyone on your network can cast to it**, as with a Chromecast. Only devices on this PC's
+  own networks get an answer, and websites never do.
+
+This isn't an official way in, so a change at YouTube can break it. The phone and the
+server talk through YouTube, with
+[yt-cast-receiver](https://github.com/patrickkfkan/yt-cast-receiver). It adds about 15 MB
+to the server's memory while it's in use.
+
 ## Logs
 
 Both programs write what they show in the terminal to `logs` in this folder too, in a
@@ -188,7 +225,7 @@ sharing them.
 If a screen loses the server, or hears nothing from it for 20 seconds, it says so and keeps
 trying to reconnect. The last data stays up until then.
 
-The server listens on this PC only. `bun run cast` passes pages on to your Chromecasts.
+The pages are for this PC only. `bun run cast` passes them on to your Chromecasts.
 
 ## Settings
 
@@ -199,6 +236,9 @@ which git ignores.
   York. There is no weather without it. It is sent to Open-Meteo, so round it to
   two decimals.
 - `PORT`: 4321 unless set.
+- `YOUTUBE_NAME`: what phones call Glance when they cast YouTube to it. They can't unless
+  it's set.
+- `YOUTUBE_PORT`: where those phones connect. 4400 unless set.
 - `HISTORY_FILE`: where to keep the PC stats. `history.sqlite` in this folder unless
   set.
 - `LOG_FOLDER`: where to keep the logs. `logs` in this folder unless set. If it's set to

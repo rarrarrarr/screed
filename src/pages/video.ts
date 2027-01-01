@@ -16,6 +16,7 @@ type YouTubePlayer = {
   stopVideo: () => void;
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   setVolume: (level: number) => void;
+  setOption: (module: string, option: string, value: object) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
   getVideoData: () => { title?: string } | undefined;
@@ -31,6 +32,7 @@ type YouTube = {
         onReady: () => void;
         onStateChange: (event: { data: number }) => void;
         onError: (event: { data: number }) => void;
+        onApiChange: () => void;
       };
     },
   ) => YouTubePlayer;
@@ -105,6 +107,9 @@ function load() {
         },
         onError: ({ data }) =>
           report(BLOCKED.includes(data) ? "blocked" : "failed"),
+        // Each video's captions have just loaded, and YouTube may have turned them on. No
+        // setting keeps them off, and `unloadModule("captions")` doesn't either.
+        onApiChange: () => player?.setOption("captions", "track", {}),
       },
     });
   };
