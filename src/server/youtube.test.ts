@@ -161,6 +161,7 @@ function start(...apps: FakeApp[]) {
   let used = 0;
   let isOpen = () => false;
   let launch: (data: string) => Promise<unknown>;
+  let stopVideo: () => Promise<unknown>;
   const youTube = startYouTube({
     name: "Test",
     port: 0,
@@ -168,7 +169,7 @@ function start(...apps: FakeApp[]) {
     retryMs: 5,
     connect: () => apps[used++] as never,
     discover: (options) => {
-      ({ isOpen, launch } = options);
+      ({ isOpen, launch, stopVideo } = options);
       return { port: 0, findPort: Promise.resolve(0), stop: async () => {} };
     },
   });
@@ -176,6 +177,7 @@ function start(...apps: FakeApp[]) {
     youTube,
     isOpen: () => isOpen(),
     launch: (data: string) => launch(data),
+    stopVideo: () => stopVideo(),
     used: () => used,
   };
 }
@@ -225,5 +227,67 @@ test("doesn't drop a connected phone because another is refused", async () => {
   await until(isOpen);
   await expect(launch("pairingCode=1")).rejects.toThrow("refused");
   expect(app.isStopped).toBe(false);
+  await youTube.stop();
+});
+
+const PHONE = { app: "android-phone-13.14.55" };
+const COMPUTER = { app: "youtube-desktop" };
+
+/** Starts it with a video playing. `leave` is what the library does when someone goes. */
+async function startPlaying() {
+  const app = new FakeApp();
+  const started = start(app);
+  createApp("Test", started.youTube.receiver); // as in `beforeEach`
+  started.youTube.setOnTv(true);
+  await until(started.isOpen);
+  await started.youTube.receiver.play(
+    { id: "a", client: CLIENTS.YT } as never,
+    0,
+  );
+  expect(player.video).toMatchObject({ id: "a" });
+  return {
+    ...started,
+    app,
+    leave: (who: object, droppedOff: boolean) =>
+      app.emit("senderDisconnect", who, droppedOff),
+  };
+}
+
+test("stops when someone disconnects, or a computer's tab closes", async () => {
+  for (const [who, droppedOff] of [
+    [PHONE, false],
+    [COMPUTER, false],
+    [COMPUTER, true],
+  ] as const) {
+    const { leave, youTube } = await startPlaying();
+    leave(who, droppedOff);
+    await until(() => player.video === null);
+    await youTube.stop();
+  }
+});
+
+test("stops on a goodbye, even after another phone went to sleep", async () => {
+  const { leave, youTube } = await startPlaying();
+  leave(PHONE, true);
+  leave({ ...PHONE }, false);
+  await until(() => player.video === null);
+  await youTube.stop();
+});
+
+test("keeps playing when a phone goes to sleep, or others are connected", async () => {
+  const { leave, youTube, app } = await startPlaying();
+  leave(PHONE, true);
+  app.connectedSenders = [PHONE];
+  leave(COMPUTER, true);
+  leave(COMPUTER, false);
+  await Bun.sleep(600); // longer than the clock is held back
+  expect(player.video).toMatchObject({ id: "a" });
+  await youTube.stop();
+});
+
+test("stops the video when Chrome asks", async () => {
+  const { stopVideo, youTube } = await startPlaying();
+  await stopVideo();
+  await until(() => player.video === null);
   await youTube.stop();
 });

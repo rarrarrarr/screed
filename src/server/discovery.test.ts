@@ -13,6 +13,7 @@ let isOpen = true;
 let interfaces: Record<string, never[]> = thisPC;
 let launched: string[] = [];
 let launchFails = false;
+let stops = 0;
 let discovery: ReturnType<typeof createDiscovery>;
 let url: string;
 
@@ -28,6 +29,9 @@ beforeAll(() => {
     async launch(data) {
       if (launchFails) throw new Error("no");
       launched.push(data);
+    },
+    async stopVideo() {
+      stops++;
     },
   });
   url = `http://127.0.0.1:${discovery.port}`;
@@ -49,6 +53,9 @@ async function search(target: string) {
 
 const post = (headers = {}, body = "pairingCode=1&theme=cl") =>
   fetch(`${url}/apps/YouTube`, { method: "POST", body, headers });
+
+const stop = (headers = {}) =>
+  fetch(`${url}/apps/YouTube/run`, { method: "DELETE", headers });
 
 test("knows which addresses are on this PC's networks", () => {
   const interfaces = {
@@ -99,18 +106,30 @@ test("connects a phone, and says so when it can't", async () => {
   launchFails = false;
 });
 
+test("stops the video when Chrome asks", async () => {
+  stops = 0;
+  const app = await fetch(`${url}/apps/YouTube`);
+  expect(await app.text()).toContain('allowStop="true"');
+  expect((await stop()).status).toBe(200);
+  expect(stops).toBe(1);
+});
+
 test("refuses websites, other networks and long messages", async () => {
   launched = [];
+  stops = 0;
   for (const Origin of ["https://evil.example", "null", "file://"]) {
     expect((await post({ Origin })).status).toBe(403);
+    expect((await stop({ Origin })).status).toBe(403);
   }
   expect((await post({}, "x".repeat(5000))).status).toBe(413);
   interfaces = { test: [address("10.0.0.1", "255.255.255.0")] };
   expect((await post()).status).toBe(403);
+  expect((await stop()).status).toBe(403);
   expect((await fetch(`${url}/device.xml`)).status).toBe(403);
   expect(await search("ssdp:all")).toBeNull();
   interfaces = thisPC;
   expect(launched).toEqual([]);
+  expect(stops).toBe(0);
 });
 
 test("isn't there while Glance isn't on a TV", async () => {

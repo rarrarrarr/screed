@@ -12,6 +12,7 @@ import Receiver, {
 } from "yt-cast-receiver/dist/lib/Player.js";
 import PlaylistRequestHandler from "yt-cast-receiver/dist/lib/app/PlaylistRequestHandler.js";
 import type Playlist from "yt-cast-receiver/dist/lib/app/Playlist.js";
+import type Sender from "yt-cast-receiver/dist/lib/app/Sender.js";
 import type Video from "yt-cast-receiver/dist/lib/app/Video.js";
 import YouTubeApp from "yt-cast-receiver/dist/lib/app/YouTubeApp.js";
 import { createDiscovery } from "./discovery";
@@ -178,10 +179,14 @@ export const createApp = (name: string, receiver: GlanceReceiver) =>
     dataStore: null,
     logger: libraryLog,
     playlistRequestHandler: new UpNext(),
-    // Otherwise the music would stop whenever the phone goes to sleep.
+    // Otherwise the music would stop whenever the phone goes to sleep. `startYouTube` stops
+    // it in the other cases.
     resetPlayerOnDisconnectPolicy:
       RESET_PLAYER_ON_DISCONNECT_POLICIES.ALL_EXPLICITLY_DISCONNECTED,
   });
+
+/** YouTube's website, which is called "youtube-desktop". */
+const isComputer = ({ app }: Sender) => app?.endsWith("-desktop") ?? false;
 
 /** The same for each name on each PC, so that phones don't see a new TV each time. */
 function toId(name: string) {
@@ -218,6 +223,20 @@ export function startYouTube(options: Options) {
 
   const receiver = new GlanceReceiver(player, () => isOnTv);
 
+  /** `droppedOff` is when it didn't say goodbye, such as a phone that went to sleep. */
+  function disconnected(app: YouTubeApp, sender: Sender, droppedOff: boolean) {
+    if (link?.app !== app) return; // An old link is ending.
+    const who = isComputer(sender) ? "computer" : "phone";
+    log.info(`A ${who} ${droppedOff ? "dropped off" : "disconnected"}.`);
+    if (app.connectedSenders.length > 0) return;
+    // A closed tab only drops off, about 70 seconds later. Nobody can stop its video then.
+    if (droppedOff && !isComputer(sender)) return;
+    // The library does this too, but not if a phone has ever dropped off and stayed away.
+    receiver
+      .reset()
+      .catch((error) => log.error("Couldn't stop the video:", error));
+  }
+
   async function keepLinked() {
     if (isRunning) return;
     isRunning = true;
@@ -227,6 +246,9 @@ export function startYouTube(options: Options) {
       const ended = Promise.withResolvers<void>();
       end = ended.resolve;
       app.on("error", (error) => log.warn(error.message));
+      app.on("senderDisconnect", (sender, droppedOff) =>
+        disconnected(app, sender, droppedOff),
+      );
       app.on("terminate", (error) => {
         log.warn(`Lost YouTube: ${error.message}. Trying again.`);
         ended.resolve();
@@ -269,6 +291,7 @@ export function startYouTube(options: Options) {
     id: toId(name),
     port,
     isOpen: () => link !== null,
+    stopVideo: () => receiver.reset(),
     async launch(data) {
       const isOld = link && Date.now() - link.since > OLD_LINK_MS;
       if (isOld && link?.app.connectedSenders.length === 0) await relink();

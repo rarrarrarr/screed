@@ -140,6 +140,9 @@ that name. Your Chromecast is in the list too, and picking that replaces the das
 
 - **Pausing, jumping, volume and the queue** work from the phone. The music goes on when
   the phone sleeps. Disconnecting in the app brings the clock and weather back.
+- **From YouTube's website in Chrome**, use the cast button in the video player, both to
+  start and to stop. If you close the tab instead, the video stops about 70 seconds later,
+  which is when YouTube notices.
 - **Some videos can't play here**, because their owners don't allow it outside YouTube.
   Glance says so, and goes on to the next one after 8 seconds.
 - **There may be ads.** The video plays in YouTube's own player, without your account.
