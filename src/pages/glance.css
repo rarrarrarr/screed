@@ -100,9 +100,9 @@ main.with-video {
   font-size: calc(1.8 * var(--u));
 }
 
+/* These take two lines when there isn't room for one, as at 12:58 in a long month. */
 .with-video #date {
   font-size: calc(1.8 * var(--u));
-  white-space: nowrap;
 }
 
 /* A problem is worth more than the date, and there isn't room for both. */
@@ -113,7 +113,6 @@ main.with-video {
 .with-video #video-problem:not(:empty) {
   display: block;
   font-size: calc(1.8 * var(--u));
-  white-space: nowrap;
   color: var(--attention);
 }
 

@@ -91,6 +91,20 @@ const texts = (selector: string) =>
 const isHidden = (selector: string) =>
   inPage((s) => document.querySelector<HTMLElement>(s)!.hidden, selector);
 
+/** Sets the page's clock to a time and date that take up a lot of room. */
+async function showWidestTime() {
+  const RealDate = Date;
+  globalThis.Date = class extends RealDate {
+    constructor(...args: [] | [number]) {
+      super(...((args.length ? args : [2026, 11, 30, 12, 58]) as [number]));
+    }
+  } as DateConstructor;
+  const time = document.querySelector("#time")!;
+  while (time.textContent !== "12:58") {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 /** Lists text that is cut off, overlaps other text or leaves its panel. */
 const layoutProblems = () =>
   inPage(() => {
@@ -832,10 +846,18 @@ describe("a video on Glance", () => {
     "fits a window 1920 wide and %i high",
     async (height) => {
       const title = "A very long title of a music video ".repeat(6);
+      const crowded = crowdedState(8, 4);
+      // At the widest time, or this would pass or fail depending on when it runs.
+      // The browser works it out, as its time zone isn't the tests' one.
+      crowded.weather!.fetchedAt = await inPage(
+        (day) => new Date(Date.now() - day).setHours(12, 58),
+        DAY,
+      );
       for (const isPlayer of [true, false]) {
         for (const problem of [null, "blocked", "failed"] as const) {
-          await show("/", { ...crowdedState(8, 4), isPlayer }, height);
+          await show("/", { ...crowded, isPlayer }, height);
           await inPage(fakeYouTube);
+          await inPage(showWidestTime);
           update({ video: video({ title, problem }) });
           await Bun.sleep(100);
           expect(await layoutProblems()).toEqual([]);
