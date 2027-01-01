@@ -9,7 +9,7 @@ import {
   test,
 } from "bun:test";
 import glance from "./glance.html";
-import type { PullRequest, Repo, State, Weather } from "../types";
+import type { PullRequest, Repo, State, Video, Weather } from "../types";
 import wall from "./wall.html";
 
 // Starting a browser can take a few seconds on a busy PC.
@@ -21,6 +21,8 @@ const DAY = 24 * HOUR;
 
 let state: State;
 let socket: Bun.ServerWebSocket;
+/** What the page has sent. */
+let received: { type: string; [key: string]: unknown }[] = [];
 /** Whether the server accepts connections but sends nothing. */
 let silent = false;
 
@@ -39,7 +41,7 @@ const server = Bun.serve({
       socket = ws;
       if (!silent) ws.send(JSON.stringify(state));
     },
-    message() {},
+    message: (_, data) => void received.push(JSON.parse(String(data))),
   },
 });
 
@@ -96,9 +98,14 @@ const layoutProblems = () =>
     document.body.style.fontFamily = '"Segoe UI", Arial';
     const problems: string[] = [];
     // These may end in "…" when they're too long.
-    const mayShorten = ".name, .branch, .subject, .pull-status";
+    const mayShorten = ".name, .branch, .subject, .pull-status, #playing";
 
     // They're in a row, so one that's lower has text above it that wrapped.
+    const playing = document.querySelector("#playing");
+    if (playing && playing.scrollHeight > playing.clientHeight + 1) {
+      problems.push("the video's title is cut off at the bottom");
+    }
+
     const tops = [...document.querySelectorAll(".chart")].map((chart) =>
       Math.round(chart.getBoundingClientRect().top),
     );
@@ -200,6 +207,8 @@ const makeState = (more: Partial<State> = {}): State => ({
     uptimeSeconds: (3 * DAY + 4 * HOUR + 12 * MINUTE) / 1000,
   },
   pcHistory: [],
+  video: null,
+  isPlayer: false,
   ...more,
 });
 
@@ -566,6 +575,189 @@ describe("Dev wall", () => {
       expect.stringMatching(/^Old forecast, from \d+:\d\d\s[AP]M$/),
     ]);
   });
+});
+
+describe("a video on Glance", () => {
+  const video = (more: Partial<Video> = {}): Video => ({
+    id: "abc",
+    play: 1,
+    seeks: 0,
+    position: 71,
+    paused: false,
+    volume: 50,
+    title: "",
+    problem: null,
+    ...more,
+  });
+
+  /** Stands in for YouTube's player, and keeps a list of what it's told. */
+  const fakeYouTube = () => {
+    const calls: string[] = [];
+    const page = window as unknown as Record<string, unknown>;
+    page.calls = calls;
+    page.YT = {
+      Player: class {
+        constructor(
+          id: string,
+          { events }: { events: Record<string, (event?: object) => void> },
+        ) {
+          const frame = document.createElement("iframe");
+          document.getElementById(id)!.replaceWith(frame);
+          page.events = events;
+          setTimeout(() => events.onReady!());
+          const note =
+            (name: string) =>
+            (...args: unknown[]) =>
+              void calls.push(
+                [name, ...args.map((a) => JSON.stringify(a))].join(" "),
+              );
+          for (const name of "loadVideoById cueVideoById playVideo pauseVideo stopVideo seekTo setVolume".split(
+            " ",
+          )) {
+            (this as Record<string, unknown>)[name] = note(name);
+          }
+        }
+        getCurrentTime = () => 75;
+        getDuration = () => 240;
+        getVideoData = () => ({ title: "A song" });
+      },
+    };
+  };
+  /** What the player has been told since the last time. */
+  const calls = () =>
+    inPage(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return (window as unknown as { calls: string[] }).calls.splice(0);
+    });
+  const happens = (name: "onStateChange" | "onError", data: number) =>
+    inPage(
+      (name, data) => {
+        const { events } = window as unknown as {
+          events: Record<string, (event: object) => void>;
+        };
+        events[name]!({ data });
+      },
+      name,
+      data,
+    );
+  const update = (next: Partial<State>) =>
+    void socket.send(JSON.stringify((state = { ...state, ...next })));
+  const nextReport = async () => {
+    while (!received.some(({ type }) => type === "report")) await Bun.sleep(5);
+    return received.splice(0).find(({ type }) => type === "report");
+  };
+  /** Opens Glance as the TV's page, and starts a video. */
+  async function play(first: Video, height?: number) {
+    await show("/", makeState({ isPlayer: true }), height);
+    await inPage(fakeYouTube);
+    received = [];
+    update({ video: first });
+  }
+
+  test("takes the place of the weather, until it ends", async () => {
+    await play(video());
+    expect(await calls()).toEqual([
+      "setVolume 50",
+      'loadVideoById {"videoId":"abc","startSeconds":71}',
+    ]);
+    const isShown = (selector: string) =>
+      inPage(
+        (s) => document.querySelector<HTMLElement>(s)!.offsetHeight > 0,
+        selector,
+      );
+    expect(await isShown(".weather")).toBe(false);
+    expect(await isShown("#video")).toBe(true);
+    expect(await texts("#strip-weather, #strip-note")).toEqual([
+      "42° Light rain",
+      "Weather data by Example Weather",
+    ]);
+
+    update({ video: null });
+    expect(await calls()).toEqual(["stopVideo"]);
+    expect(await isShown(".weather")).toBe(true);
+    expect(await isShown("#video")).toBe(false);
+  });
+
+  test("follows the server, and tells the player only what changed", async () => {
+    await play(video());
+    await calls();
+    update({ video: video({ title: "A song", position: 80 }) });
+    expect(await calls()).toEqual([]);
+    update({ video: video({ paused: true }) });
+    update({ video: video({ paused: true, volume: 20 }) });
+    update({ video: video({ volume: 20, seeks: 1, position: 140 }) });
+    expect(await calls()).toEqual([
+      "pauseVideo",
+      "setVolume 20",
+      "seekTo 140 true",
+      "playVideo",
+    ]);
+    // The same video again.
+    update({ video: video({ volume: 20, play: 2, position: 0 }) });
+    expect(await calls()).toEqual([
+      'loadVideoById {"videoId":"abc","startSeconds":0}',
+    ]);
+  });
+
+  test("stays paused if the page loads again", async () => {
+    await play(video({ paused: true }));
+    expect(await calls()).toContain(
+      'cueVideoById {"videoId":"abc","startSeconds":71}',
+    );
+  });
+
+  test("reports what the player does", async () => {
+    await play(video({ play: 7 }));
+    await calls();
+    await happens("onStateChange", 1);
+    expect(await nextReport()).toEqual({
+      type: "report",
+      play: 7,
+      status: "playing",
+      position: 75,
+      duration: 240,
+      title: "A song",
+    });
+    await happens("onStateChange", 0);
+    expect(await nextReport()).toMatchObject({ status: "ended" });
+    await happens("onError", 150);
+    expect(await nextReport()).toMatchObject({ status: "blocked" });
+    await happens("onError", 5);
+    expect(await nextReport()).toMatchObject({ status: "failed" });
+  });
+
+  test("only shows the title on other screens", async () => {
+    await show("/", makeState({ video: video({ title: "A song" }) }));
+    expect(await texts("#playing")).toEqual(["On the TV: A song"]);
+    expect(await isHidden("#video")).toBe(true);
+    expect(await inPage(() => document.querySelector("iframe"))).toBeNull();
+    // It didn't ask YouTube for anything.
+    expect(await inPage(() => document.scripts.length)).toBe(1);
+  });
+
+  test("says hello once per connection", async () => {
+    received = [];
+    await show("/", makeState());
+    socket.send(JSON.stringify(state));
+    await Bun.sleep(100);
+    expect(received).toEqual([{ type: "ready" }]);
+  });
+
+  test.each([1080, 940])(
+    "fits a window 1920 wide and %i high",
+    async (height) => {
+      const title = "A very long title of a music video ".repeat(6);
+      for (const isPlayer of [true, false]) {
+        for (const problem of [null, "blocked", "failed"] as const) {
+          await show("/", { ...crowdedState(8, 4), isPlayer }, height);
+          await inPage(fakeYouTube);
+          update({ video: video({ title, problem }) });
+          await Bun.sleep(100);
+          expect(await layoutProblems()).toEqual([]);
+        }
+      }
+    },
+  );
 });
 
 describe.each(["/", "/wall"] as const)("%s", (path) => {

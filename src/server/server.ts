@@ -5,6 +5,8 @@ import glance from "../pages/glance.html";
 import { openHistory } from "./history";
 import { log, startLog } from "../log";
 import { readPcStats } from "./pc";
+import { createPlayer } from "./player";
+import { LONGEST_MESSAGE, readPlayerMessage } from "../player-message";
 import type { State } from "../types";
 import wall from "../pages/wall.html";
 import { fetchWeather } from "./weather";
@@ -25,6 +27,8 @@ const GIT_REFRESH_MS = 30_000;
 const GITHUB_REFRESH_MS = 2 * 60_000;
 const WEATHER_REFRESH_MS = 15 * 60_000;
 const WEATHER_RETRY_MS = 60_000;
+/** Long enough for a page that lost its connection to come back. */
+const PLAYER_GONE_MS = 15_000;
 
 const state: State = {
   repos: null,
@@ -33,7 +37,34 @@ const state: State = {
   weatherSetUp: WEATHER_LOCATION !== "",
   pc: null,
   pcHistory: [],
+  // Always the latest, so that a page that loads again carries on from the right place.
+  get video() {
+    return player.video;
+  },
+  isPlayer: false,
 };
+
+type PageInfo = { isOnTv: boolean };
+/** Pages on TVs that can play a video. Only the first one does. */
+const players: Bun.ServerWebSocket<PageInfo>[] = [];
+
+const player = createPlayer(() => sendState());
+
+/** Sends the state to every page, and tells the player that it's the one. */
+function sendState() {
+  server.publish("state", JSON.stringify(state));
+  players[0]?.send(JSON.stringify({ ...state, isPlayer: true }));
+}
+
+/** Gives the video to the first page in `players`. */
+function choosePlayer() {
+  players[0]?.unsubscribe("state"); // It gets its own, in sendState().
+  sendState();
+  if (players.length > 0) return;
+  setTimeout(() => {
+    if (players.length === 0) player.stop();
+  }, PLAYER_GONE_MS);
+}
 
 const server = Bun.serve({
   // Only this PC can connect, which is all that casting a Chrome tab needs.
@@ -46,20 +77,40 @@ const server = Bun.serve({
     "/ws": (req, server) => {
       // Browsers let any website open a WebSocket to localhost, so accept only
       // our own pages.
-      if (req.headers.get("origin") !== new URL(req.url).origin) {
+      const { origin, searchParams } = new URL(req.url);
+      if (req.headers.get("origin") !== origin) {
         return new Response("Forbidden", { status: 403 });
       }
-      if (server.upgrade(req)) return;
+      // `cast` adds this for the pages that it puts on TVs.
+      const isOnTv = searchParams.has("tv");
+      if (server.upgrade(req, { data: { isOnTv } })) return;
       return new Response("Expected a WebSocket", { status: 426 });
     },
   },
   fetch: () => new Response("Not found", { status: 404 }),
   websocket: {
+    data: {} as PageInfo, // only for its type
+    maxPayloadLength: LONGEST_MESSAGE,
     open(ws) {
       ws.subscribe("state");
       ws.send(JSON.stringify(state));
     },
-    message() {},
+    message(ws, data) {
+      if (!ws.data.isOnTv) return;
+      const message = readPlayerMessage(data);
+      if (message?.type === "ready" && !players.includes(ws)) {
+        players.push(ws);
+        if (players[0] === ws) choosePlayer();
+      }
+      if (message?.type === "report" && players[0] === ws) {
+        player.report(message);
+      }
+    },
+    close(ws) {
+      const place = players.indexOf(ws);
+      if (place >= 0) players.splice(place, 1);
+      if (place === 0) choosePlayer();
+    },
   },
 });
 
@@ -72,7 +123,7 @@ async function keepFresh(
   let wait = everyMs;
   try {
     await refresh();
-    server.publish("state", JSON.stringify(state));
+    sendState();
   } catch (error) {
     log.error("Refresh failed:", error);
     wait = retryMs;

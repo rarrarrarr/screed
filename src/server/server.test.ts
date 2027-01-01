@@ -80,12 +80,51 @@ test("sends the whole state to its own page on connect", async () => {
   ws.close();
   expect(Object.keys(state).sort()).toEqual([
     "gitHub",
+    "isPlayer",
     "pc",
     "pcHistory",
     "repos",
+    "video",
     "weather",
     "weatherSetUp",
   ]);
   expect(state.weatherSetUp).toBe(false);
   expect(state.weather).toBeNull();
+});
+
+/** A page's connection, and whether the last state said that it's the player. */
+async function openPage(path: string) {
+  const ws = new WebSocket(`${url.replace("http", "ws")}${path}`, {
+    // @ts-expect-error Bun allows headers here. The browser types, which the page needs, do not.
+    headers: { Origin: new URL(url).origin },
+  });
+  let isPlayer: boolean | undefined;
+  ws.onmessage = (event) => ({ isPlayer } = JSON.parse(event.data));
+  while (isPlayer === undefined) await Bun.sleep(5);
+  return {
+    ready: () => ws.send(JSON.stringify({ type: "ready" })),
+    isPlayer: () => isPlayer,
+    close: () => ws.close(),
+  };
+}
+
+test("one page on a TV plays the video, and another takes over from it", async () => {
+  const phone = await openPage("ws");
+  const first = await openPage("ws?tv");
+  const second = await openPage("ws?tv");
+  phone.ready();
+  await Bun.sleep(100);
+  expect(phone.isPlayer()).toBe(false); // It isn't on a TV.
+
+  first.ready();
+  while (!first.isPlayer()) await Bun.sleep(5);
+  second.ready();
+  await Bun.sleep(100);
+  expect(second.isPlayer()).toBe(false);
+
+  first.close();
+  while (!second.isPlayer()) await Bun.sleep(5);
+  expect(phone.isPlayer()).toBe(false);
+  phone.close();
+  second.close();
 });

@@ -1,4 +1,5 @@
 // What every screen needs: a clock, the connection to the server, and helpers.
+import type { PlayerMessage } from "../player-message";
 import type { GitHub, State, Weather } from "../types";
 
 const RECONNECT_MS = 3_000;
@@ -59,13 +60,28 @@ function showProblem(text: string) {
   el("problem").hidden = text === "";
 }
 
+let socket: WebSocket | null = null;
+
+/** Does nothing while disconnected. The server listens only to pages on a TV. */
+export function send(message: PlayerMessage) {
+  if (socket?.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(message));
+  }
+}
+
 /**
  * Calls `render` with every new state. Shows `problem` in #problem while disconnected, or
- * when nothing has arrived for a while.
+ * when nothing has arrived for a while. `hello` is sent once per connection.
  */
-export function connect(render: (state: State) => void, problem: string) {
+export function connect(
+  render: (state: State) => void,
+  problem: string,
+  hello?: PlayerMessage,
+) {
   const ws = new WebSocket(`ws://${location.host}/ws`);
+  socket = ws;
   let heardAt = Date.now();
+  let greeted = false;
 
   const reconnect = () => {
     clearInterval(watch);
@@ -73,7 +89,7 @@ export function connect(render: (state: State) => void, problem: string) {
     ws.onmessage = ws.onclose = null;
     ws.close();
     showProblem(problem);
-    setTimeout(() => connect(render, problem), RECONNECT_MS);
+    setTimeout(() => connect(render, problem, hello), RECONNECT_MS);
   };
 
   // A phone that slept or changed networks may never be told that its connection is dead.
@@ -85,6 +101,9 @@ export function connect(render: (state: State) => void, problem: string) {
   ws.onmessage = (event) => {
     heardAt = Date.now();
     showProblem("");
+    // Not before this, because `cast` may not have reached the server yet.
+    if (hello && !greeted) send(hello);
+    greeted = true;
     render(JSON.parse(event.data));
   };
   ws.onclose = reconnect;
