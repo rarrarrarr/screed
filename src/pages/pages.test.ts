@@ -611,7 +611,7 @@ describe("a video on Glance", () => {
               void calls.push(
                 [name, ...args.map((a) => JSON.stringify(a))].join(" "),
               );
-          for (const name of "loadVideoById cueVideoById playVideo pauseVideo stopVideo seekTo setVolume".split(
+          for (const name of "loadVideoById cueVideoById playVideo pauseVideo stopVideo seekTo setVolume setOption".split(
             " ",
           )) {
             (this as Record<string, unknown>)[name] = note(name);
@@ -629,7 +629,10 @@ describe("a video on Glance", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       return (window as unknown as { calls: string[] }).calls.splice(0);
     });
-  const happens = (name: "onStateChange" | "onError", data: number) =>
+  const happens = (
+    name: "onStateChange" | "onError" | "onApiChange",
+    data?: number,
+  ) =>
     inPage(
       (name, data) => {
         const { events } = window as unknown as {
@@ -697,6 +700,17 @@ describe("a video on Glance", () => {
     expect(await calls()).toEqual([
       'loadVideoById {"videoId":"abc","startSeconds":0}',
     ]);
+  });
+
+  test("turns captions off for every video", async () => {
+    await play(video());
+    await calls();
+    await happens("onApiChange");
+    expect(await calls()).toEqual(['setOption "captions" "track" {}']);
+    update({ video: video({ id: "def", play: 2 }) });
+    await calls();
+    await happens("onApiChange");
+    expect(await calls()).toEqual(['setOption "captions" "track" {}']);
   });
 
   test("stays paused if the page loads again", async () => {
