@@ -13,6 +13,12 @@ const id = createHash("sha256").update(TV).digest("hex").slice(0, 12);
  */
 const FAKES = `
   import { existsSync } from "node:fs";
+  if (process.env.FAKE_BAD_NAME) {
+    // Ten times as fast, because cast waits a while for the page to open.
+    const { now } = Date;
+    const start = now();
+    Date.now = () => start + (now() - start) * 10;
+  }
   let session = process.env.FAKE_VIDEO ? "video" : null;
   const fakes = {
     chromecast: {
@@ -25,9 +31,16 @@ const FAKES = `
     dashcast: {
       async openOnChromecast(address, getUrl) {
         console.log("TV: closed", session, "to open the page");
-        await fetch(getUrl("127.0.0.1"));
+        const url = getUrl("127.0.0.1");
+        console.log("TV: address", new URL(url).hostname);
+        session = "ours";
+        if (new URL(url).hostname === process.env.FAKE_BAD_NAME) {
+          if (process.env.FAKE_VIDEO_LATER) session = "video";
+          return "ours";
+        }
+        await fetch(url);
         console.log("TV: page opened");
-        return (session = "ours");
+        return session;
       },
       async closeOnChromecast(address, closing) {
         if (closing !== session) return;
@@ -80,11 +93,12 @@ afterEach(async () => {
   await rm(folder, { recursive: true, force: true, maxRetries: 5 });
 });
 
-const run = (...flags: string[]) => start(flags, "");
+const run = (...flags: string[]) => start(flags);
 /** The same, with a video already on the TV. */
-const runDuringVideo = (...flags: string[]) => start(flags, "yes");
+const runDuringVideo = (...flags: string[]) =>
+  start(flags, { FAKE_VIDEO: "yes" });
 
-function start(flags: string[], video: string) {
+function start(flags: string[], env: Record<string, string> = {}) {
   const cast = join(import.meta.dir, "cast.ts");
   return Bun.spawn(
     [process.execPath, "--preload", join(folder, "fakes.ts"), cast, ...flags],
@@ -93,10 +107,11 @@ function start(flags: string[], video: string) {
         ...process.env,
         CAST_FILE: join(folder, "cast.toml"),
         CAST_FOLDER: join(folder, "files"),
+        CAST_HOST: "", // or it would use a public name, which needs the internet
         CAST_PORT: "0",
-        FAKE_VIDEO: video,
         LOG_FOLDER: "",
         PORT: String(server.port),
+        ...env,
       },
       stdin: "pipe",
       stdout: "pipe",
@@ -233,3 +248,39 @@ test("told to stop while it takes over, takes the page off the TV", async () => 
   expect(await program.exited).toBe(0);
   expect(await readdir(join(folder, "files"))).toEqual([]);
 }, 20_000);
+
+test("opens the page by name", async () => {
+  program = start([], { CAST_HOST: "localhost" });
+  const output = await readUntil(program.stdout.getReader(), "Casting.");
+  expect(output).toContain("TV: address localhost");
+  expect(output).toContain("TV: page opened");
+  expect(output).not.toContain("TV: address 127.0.0.1");
+}, 20_000);
+
+const BAD_NAME = { CAST_HOST: "screed.test", FAKE_BAD_NAME: "screed.test" };
+
+test("falls back to this PC's number if the name doesn't work", async () => {
+  program = start([], BAD_NAME);
+  const output = await readUntil(program.stdout.getReader(), "Casting.");
+  // The first page is closed before the second one opens.
+  expect(output.match(/TV: (address .*|page .*)/g)).toEqual([
+    "TV: address screed.test",
+    "TV: page closed",
+    "TV: address 127.0.0.1",
+    "TV: page opened",
+  ]);
+  expect(await Bun.file(sessionFile).text()).toBe("ours");
+}, 20_000);
+
+test("leaves a video alone that started while it tried the name", async () => {
+  program = start(["--take-over"], { ...BAD_NAME, FAKE_VIDEO_LATER: "yes" });
+  const output = await readUntil(program.stdout.getReader(), "Couldn't cast");
+  expect(output).toContain("the TV is no longer free.");
+  expect(output).not.toContain("TV: page closed");
+  expect(output).not.toContain("TV: address 127.0.0.1");
+}, 20_000);
+
+test("says what's wrong with CAST_HOST", async () => {
+  program = start([], { CAST_HOST: "http://screed.test" });
+  expect(await program.exited).toBe(1);
+});

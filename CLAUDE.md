@@ -57,6 +57,9 @@ part does.
 - `relay.ts` passes pages on to the Chromecasts. It's the only part that
   listens on the network, which the user approved for listed Chromecasts only. Keep
   its checks: the caller's address, `GET` only, and the origin on `/ws`.
+- Chromecasts open pages by name (`page-address.ts`), because YouTube blocks many music
+  videos in a page whose address is a number. They can't look up names on a home network,
+  so the user approved sslip.io for this. Tests must set `CAST_HOST`, or they'd use it too.
 - Pages must work in the Chromecast's own browser. A Chromecast Ultra has Chrome 90, and
   a 1280x720 page drawn at 1.5x, so 1920x1080 pixels.
 - End a cast with `closeOnChromecast`, which closes only the session it's given. Anything
