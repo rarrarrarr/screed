@@ -77,8 +77,8 @@ part does.
   The user approved its two ports, UDP 1900 and TCP 4400. Keep its checks: only devices on
   this PC's own networks, no websites, and only while Glance is on a TV. The user also
   approved letting those devices stop the video, which is what Chrome's stop button asks for.
-- A closed YouTube tab and a phone that goes to sleep look the same: each drops off with no
-  goodbye. `youtube.ts` stops the video only for the tab, so that phones can sleep.
+- The video goes on when a phone goes to sleep or a YouTube tab is closed. The user wants
+  both.
 - `yt-cast-receiver` is patched (`patches`), because YouTube has needed a secret since
   December 2026 that version 2.1.0 doesn't know about. The patch also keeps it from loading
   `youtubei.js`, which takes about 20 MB. Before updating it, see what the patch still has

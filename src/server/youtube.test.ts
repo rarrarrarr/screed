@@ -230,9 +230,6 @@ test("doesn't drop a connected phone because another is refused", async () => {
   await youTube.stop();
 });
 
-const PHONE = { app: "android-phone-13.14.55" };
-const COMPUTER = { app: "youtube-desktop" };
-
 /** Starts it with a video playing. `leave` is what the library does when someone goes. */
 async function startPlaying() {
   const app = new FakeApp();
@@ -248,38 +245,24 @@ async function startPlaying() {
   return {
     ...started,
     app,
-    leave: (who: object, droppedOff: boolean) =>
-      app.emit("senderDisconnect", who, droppedOff),
+    leave: (droppedOff: boolean) =>
+      app.emit("senderDisconnect", {}, droppedOff),
   };
 }
 
-test("stops when someone disconnects, or a computer's tab closes", async () => {
-  for (const [who, droppedOff] of [
-    [PHONE, false],
-    [COMPUTER, false],
-    [COMPUTER, true],
-  ] as const) {
-    const { leave, youTube } = await startPlaying();
-    leave(who, droppedOff);
-    await until(() => player.video === null);
-    await youTube.stop();
-  }
-});
-
-test("stops on a goodbye, even after another phone went to sleep", async () => {
+test("stops when someone disconnects, even if others dropped off before", async () => {
   const { leave, youTube } = await startPlaying();
-  leave(PHONE, true);
-  leave({ ...PHONE }, false);
+  leave(true);
+  leave(false);
   await until(() => player.video === null);
   await youTube.stop();
 });
 
-test("keeps playing when a phone goes to sleep, or others are connected", async () => {
+test("keeps playing when a phone sleeps, or others are connected", async () => {
   const { leave, youTube, app } = await startPlaying();
-  leave(PHONE, true);
-  app.connectedSenders = [PHONE];
-  leave(COMPUTER, true);
-  leave(COMPUTER, false);
+  leave(true);
+  app.connectedSenders = ["a phone"];
+  leave(false);
   await Bun.sleep(600); // longer than the clock is held back
   expect(player.video).toMatchObject({ id: "a" });
   await youTube.stop();
