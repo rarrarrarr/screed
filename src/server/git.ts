@@ -3,11 +3,16 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { gitHubName } from "./github";
 import { log } from "../log";
-import type { Repo, Repos } from "../types";
+import type { GitHub, GitHubRepo, Repo, Repos } from "../types";
 
 // Without this, `git status` may take the index lock and get in the way of a
 // commit running in the same repo.
-const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0" };
+const env = {
+  ...process.env,
+  GIT_OPTIONAL_LOCKS: "0",
+  // And without this, asking a partial clone about a commit it lacks would fetch it.
+  GIT_NO_LAZY_FETCH: "1",
+};
 
 /** All repos together normally take about a second. */
 const TIMEOUT_MS = 15_000;
@@ -58,9 +63,26 @@ function readCommit(log: string): Repo["lastCommit"] {
   };
 }
 
+/** Whether the local copy of GitHub's default branch lacks its newest commit. */
+async function isPullNeeded(
+  dir: string,
+  timeoutMs: number,
+  { branch, commit }: NonNullable<GitHubRepo["newest"]>,
+) {
+  const local = `refs/heads/${branch}`;
+  const contains = ["merge-base", "--is-ancestor", commit, local];
+  const { exitCode } = await git(dir, timeoutMs, ...contains);
+  if (exitCode === 0) return false;
+  if (exitCode === 1) return true;
+  // Either the commit isn't here at all, or there's no such branch here to be out of date.
+  const exists = await git(dir, timeoutMs, "cat-file", "-e", commit);
+  return exists.exitCode !== 0;
+}
+
 async function checkRepo(
   root: string,
   name: string,
+  gitHub: GitHub | null,
   timeoutMs: number,
 ): Promise<Repo> {
   const dir = join(root, name);
@@ -87,23 +109,28 @@ async function checkRepo(
     "";
   // "+2 -0"; the line is absent when the branch has no upstream.
   const ab = header("branch.ab").match(/\+(\d+) -(\d+)/);
+  const onGitHub = gitHubName(remote.stdout);
+  const newest = onGitHub ? gitHub?.repos[onGitHub]?.newest : undefined;
   return {
     name,
     branch: header("branch.head"),
     changes: lines.filter((line) => !line.startsWith("#")).length,
     ahead: Number(ab?.[1] ?? 0),
     behind: Number(ab?.[2] ?? 0),
+    pullNeeded: newest ? await isPullNeeded(dir, timeoutMs, newest) : false,
     lastCommit: readCommit(commit.stdout),
-    gitHubName: gitHubName(remote.stdout),
+    gitHubName: onGitHub,
   };
 }
 
 /**
  * Read-only status of every git repo directly inside `root`. Never fetches. One that takes
- * too long counts as failed, so it can't hold up the others.
+ * too long counts as failed, so it can't hold up the others. `gitHub` is GitHub's last
+ * answer, which is how it knows that a pull is needed.
  */
 export async function readRepos(
   root: string,
+  gitHub: GitHub | null = null,
   timeoutMs = TIMEOUT_MS,
 ): Promise<Repos> {
   const checkedAt = Date.now();
@@ -117,7 +144,7 @@ export async function readRepos(
 
   const results = await Promise.all(
     names.map((name) =>
-      checkRepo(root, name, timeoutMs).catch((error: Error) => {
+      checkRepo(root, name, gitHub, timeoutMs).catch((error: Error) => {
         log.error(`Can't read ${join(root, name)}: ${error.message}`);
         return null;
       }),

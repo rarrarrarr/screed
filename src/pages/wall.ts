@@ -54,11 +54,14 @@ function arrows(repo: Repo) {
   return [...ahead, ...behind];
 }
 
+const pullNeeded = (repo: Repo) =>
+  repo.pullNeeded ? [make("attention pull-needed", "pull needed")] : [];
+
 function card(repo: Repo, gitHub: GitHubRepo | undefined, now: number) {
   const changed = repo.changes > 0 ? " changed" : "";
   const hasPull = gitHub?.pulls.length ? " has-pull" : "";
   return make(`panel card${changed}${hasPull}`, "", [
-    make("name", repo.name),
+    make("head", "", [make("name", repo.name), ...pullNeeded(repo)]),
     make("row", "", [
       make("branch", repo.branch),
       ...arrows(repo),
@@ -83,6 +86,7 @@ function quietRepo(repo: Repo, gitHub: GitHubRepo | undefined) {
       ? [make("attention", plural(repo.changes, "change"))]
       : []),
     ...arrows(repo),
+    ...pullNeeded(repo),
     ...(gitHub?.pulls.length ? pull(gitHub) : openPRs(gitHub)),
     // Passing is the normal case, and not worth the space here.
     ...(gitHub?.checks === "failing" ? checks(gitHub) : []),

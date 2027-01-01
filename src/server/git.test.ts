@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { readRepos } from "./git";
 import type { Repo, Repos } from "../types";
 
@@ -152,7 +153,7 @@ test("a check that hangs is given up on, and the rest still work", async () => {
   // Git runs this for a list of changed files, and waits for it.
   await git(join(root, "hangs"), "config", "core.fsmonitor", "sleep 8; true");
   const start = Date.now();
-  const result = await readRepos(root, 2_000);
+  const result = await readRepos(root, null, 2_000);
   expect(Date.now() - start).toBeLessThan(6_000);
   expect(result.failed).toEqual(["hangs"]);
   expect(result.ok.map((repo) => repo.name)).toEqual(["fine"]);
@@ -182,6 +183,67 @@ test("a GitHub remote is recognized, and another kind isn't", () => {
   expect(find("diverged")?.gitHubName).toBeNull();
   expect(find("clean")?.gitHubName).toBeNull();
 });
+
+test("a pull is needed when GitHub has a commit that the local branch lacks", async () => {
+  const root = join(temp, "on-github");
+  await mkdir(root);
+  const dir = join(root, "hello");
+  await cp(join(temp, "repos", "on-a-branch"), dir, { recursive: true });
+  const url = "https://github.com/octocat/hello.git";
+  await git(dir, "remote", "add", "origin", url);
+  const id = async (ref: string) =>
+    (await git(dir, "rev-parse", ref)).text().trim();
+  const [first, second] = [await id("main"), await id("feature/thing")];
+  const unknown = "1234567890".repeat(4);
+
+  const isNeeded = async (branch: string, commit: string) => {
+    const newest = { branch, commit };
+    const repo = { openPRs: 0, pulls: [], checks: null, newest };
+    const gitHub = { fetchedAt: 0, repos: { "octocat/hello": repo } };
+    const { ok } = await readRepos(root, gitHub);
+    return ok[0]?.pullNeeded;
+  };
+  expect(await isNeeded("main", first)).toBe(false);
+  expect(await isNeeded("main", unknown)).toBe(true);
+  // It was fetched, but `main` doesn't have it yet.
+  expect(await isNeeded("main", second)).toBe(true);
+  // Just pushed from here, so GitHub's last answer is behind.
+  expect(await isNeeded("feature/thing", first)).toBe(false);
+  // There's no such branch here, so it's enough that the commit is.
+  expect(await isNeeded("develop", second)).toBe(false);
+  expect(await isNeeded("develop", unknown)).toBe(true);
+  // Without an answer from GitHub, it doesn't guess.
+  expect((await readRepos(root)).ok[0]?.pullNeeded).toBe(false);
+}, 20_000);
+
+test("asking about a commit never fetches it", async () => {
+  const source = join(temp, "source");
+  await cp(join(temp, "repos", "clean"), source, { recursive: true });
+  await git(source, "config", "uploadpack.allowFilter", "true");
+  await git(source, "config", "uploadpack.allowAnySHA1InWant", "true");
+  const root = join(temp, "partial");
+  await mkdir(root);
+  const dir = join(root, "partial");
+  const from = pathToFileURL(source).href;
+  // Git fetches whatever is missing from a clone like this, as soon as it's asked about.
+  await git(root, "clone", "-o", "source", "--filter=blob:none", from, dir);
+  const url = "https://github.com/octocat/hello.git";
+  await git(dir, "remote", "add", "origin", url);
+  await commit(source, "newer.txt");
+  const newer = (await git(source, "rev-parse", "HEAD")).text().trim();
+
+  const newest = { branch: "main", commit: newer };
+  const repo = { openPRs: 0, pulls: [], checks: null, newest };
+  const gitHub = { fetchedAt: 0, repos: { "octocat/hello": repo } };
+  expect((await readRepos(root, gitHub)).ok[0]?.pullNeeded).toBe(true);
+  const objects = await git(
+    dir,
+    "cat-file",
+    "--batch-all-objects",
+    "--batch-check",
+  );
+  expect(objects.text()).not.toContain(newer);
+}, 20_000);
 
 test("a check never writes to the repo", async () => {
   const dir = join(root, "clean");

@@ -187,7 +187,8 @@ function pullRows(repos: Repo[], gitHub: GitHub | null) {
 function renderRepos() {
   if (!repos) return;
   const { ok, failed } = repos;
-  const needsAttention = (repo: Repo) => repo.changes > 0 || repo.ahead > 0;
+  const needsAttention = (repo: Repo) =>
+    repo.changes > 0 || repo.ahead > 0 || repo.pullNeeded;
   const byName = (a: Repo, b: Repo) => a.name.localeCompare(b.name);
   const busy = ok
     .filter(needsAttention)
@@ -220,6 +221,7 @@ function renderRepos() {
         make("name", repo.name),
         make("branch", repo.branch),
         make("arrows", arrows(repo)),
+        ...(repo.pullNeeded ? [make("pull-needed", "pull needed")] : []),
         make("changes", repo.changes > 0 ? String(repo.changes) : ""),
       ]),
     ),
@@ -237,7 +239,7 @@ function renderRepos() {
   // Without pull requests above them, these rows need no heading.
   const rowsHeading =
     pulls.headings.length > 0 && rows.length > 0
-      ? [make("divider", "Changed or ahead")]
+      ? [make("divider", "Changed, ahead or behind")]
       : [];
   el("repo-list").replaceChildren(
     ...pulls.headings,

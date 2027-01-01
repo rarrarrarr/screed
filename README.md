@@ -152,11 +152,16 @@ sharing them.
   keeps 7 days. It's safe to delete while the server is stopped.
 
 - **Repos:** every git repo next to this folder, checked every 30 seconds. Ones
-  with changes or unpushed commits (↑) are listed first. Read-only, and it never
-  fetches, so ↑ and ↓ are as of each repo's last fetch. A branch with no
+  with changes, unpushed commits (↑) or a pull needed are listed first. Read-only, and it
+  never fetches, so ↑ and ↓ are as of each repo's last fetch. A branch with no
   upstream is not counted as ahead. A repo that takes over 15 seconds is listed as
   "can't read", so it can't hold up the others. If the checks stop working altogether,
   the last data stays up, and after 2 minutes it's marked old in place of the totals.
+- **Pull needed:** shown when GitHub's default branch has a commit that the same branch
+  here doesn't, even if another branch is checked out. It needs no fetch, because
+  the newest commit comes with the rest of GitHub's data, so it can take about 2½ minutes to
+  appear. It goes within 30 seconds of a pull. It's only for repos you can push to, since a
+  clone of someone else's project would nearly always have it.
 - **Pull requests:** listed above the repos when there are any to show, up to 8, with
   the most pressing first. Each says what it needs:
   - **has conflicts** or **checks failing**
@@ -173,8 +178,8 @@ sharing them.
 ## Dev wall
 
 - **Cards:** repos with a commit in the last 14 days, newest first, with their
-  branch, changes and last commit. Ones with changes are tinted. The rest are
-  listed underneath, along with any past the 14 cards that fit.
+  branch, changes and last commit, and "pull needed" as on Glance. Ones with changes are
+  tinted. The rest are listed underneath, along with any past the 14 cards that fit.
 - **Checks and open pull requests** come from GitHub every 2 minutes, for repos
   whose `origin` is there. "Passing" is about the newest commit on GitHub's
   default branch, not about what's on this PC. This is read-only, and uses the

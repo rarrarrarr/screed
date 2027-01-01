@@ -133,7 +133,7 @@ async function keepFresh(
 }
 
 keepFresh(async () => {
-  state.repos = await readRepos(REPOS_ROOT);
+  state.repos = await readRepos(REPOS_ROOT, state.gitHub);
 }, GIT_REFRESH_MS).then(() =>
   // After the first git check, because that finds out which repos to ask about.
   keepFresh(async () => {

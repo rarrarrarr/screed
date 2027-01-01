@@ -90,8 +90,21 @@ main {
   line-height: 1.4;
 }
 
-.card .name {
+.head {
   flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: calc(0.9 * var(--s));
+}
+
+.pull-needed {
+  flex: none;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.card .name {
   font-size: calc(1.75 * var(--s));
   font-weight: 600;
 }
