@@ -33,6 +33,110 @@ main {
   font-size: calc(2.8 * var(--u));
 }
 
+#playing,
+#video-problem,
+.strip {
+  display: none;
+}
+
+/* With a video on another screen */
+
+.video-elsewhere #time {
+  font-size: calc(8.8 * var(--u));
+}
+
+.video-elsewhere #playing {
+  display: block;
+  flex: none; /* or it's squeezed, which cuts off the bottom of letters */
+  max-width: 100%;
+  margin-top: calc(0.5 * var(--u));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(1.6 * var(--u));
+  line-height: 1.3;
+}
+
+/* With a video here, in place of the weather and most of the clock */
+
+main.with-video {
+  /* The video is 16:9, as wide as its column. */
+  grid-template:
+    "clock repos" 1fr
+    "video repos" calc(31.95 * var(--u))
+    "pc repos" calc(10.8 * var(--u))
+    / 1fr calc(38 * var(--u));
+}
+
+/* No rounded corners or clipping here: they make a Chromecast draw the video very dark. */
+.video {
+  grid-area: video;
+  background: #000;
+}
+
+.video iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.with-video .weather {
+  display: none;
+}
+
+.with-video .clock {
+  flex-direction: row;
+  justify-content: space-between;
+  gap: calc(2 * var(--u));
+  padding-block: 0;
+}
+
+.with-video #time {
+  font-size: calc(4.6 * var(--u));
+}
+
+.with-video #ampm {
+  font-size: calc(1.8 * var(--u));
+}
+
+.with-video #date {
+  font-size: calc(1.8 * var(--u));
+  white-space: nowrap;
+}
+
+/* A problem is worth more than the date, and there isn't room for both. */
+.video-failed #date {
+  display: none;
+}
+
+.with-video #video-problem:not(:empty) {
+  display: block;
+  font-size: calc(1.8 * var(--u));
+  white-space: nowrap;
+  color: var(--attention);
+}
+
+.with-video .strip {
+  display: block;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#strip-weather {
+  font-size: calc(2 * var(--u));
+}
+
+#strip-note {
+  margin-top: calc(0.4 * var(--u));
+  font-size: calc(1.1 * var(--u));
+  color: var(--muted);
+}
+
+#strip-note.attention {
+  color: var(--attention);
+}
+
 /* Weather */
 
 .weather {

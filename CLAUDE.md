@@ -56,7 +56,9 @@ part does.
   the page itself, with an app called DashCast. All TVs use the one server.
 - `relay.ts` passes pages on to the Chromecasts. It's the only part that
   listens on the network, which the user approved for listed Chromecasts only. Keep
-  its checks: the caller's address, `GET` only, and the origin on `/ws`.
+  its checks: the caller's address, `GET` only, and the origin on `/ws`. The user also
+  approved passing on what a page says about its video, and nothing else, which
+  `player-message.ts` checks.
 - Chromecasts open pages by name (`page-address.ts`), because YouTube blocks many music
   videos in a page whose address is a number. They can't look up names on a home network,
   so the user approved sslip.io for this. Tests must set `CAST_HOST`, or they'd use it too.
@@ -66,6 +68,12 @@ part does.
   else could close a video that someone has just started.
 - Starting a cast can turn the TV on, and the Chromecast's status is the same with the
   TV on or off (checked on a Chromecast Ultra). That's what `quiet` hours are for.
+- Glance can play a YouTube video in place of the weather. `player.ts` holds what should be
+  playing, and `video.ts` makes YouTube's player match it. Only one page plays it, the first
+  on a TV, or the sound would come from every open page. Its box must not have rounded
+  corners or `overflow: hidden`: with those, a Chromecast Ultra draws the video very dark.
+- To try a real video, use a normal Chrome window. YouTube cuts off a headless one after
+  about a minute, and it can't start partway there. Tests use a stand-in for the player.
 - The clock runs in the page, so it keeps going if the server stops.
 - Sizes in the CSS are multiples of `--u`, 1% of the width of the largest
   16:9 box that fits the window (19.2px at 1920x1080). Don't use fixed px: a

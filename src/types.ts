@@ -93,6 +93,25 @@ export type PcSample = {
   up: number | null;
 };
 
+/** The video on the TV. The page there makes its player match this. */
+export type Video = {
+  /** YouTube's ID. */
+  id: string;
+  /** Goes up with each video played, so that the same one can play again. */
+  play: number;
+  /** Goes up with each jump to another position. */
+  seeks: number;
+  /** In seconds: where to start or jump to, and then the last that the page reported. */
+  position: number;
+  paused: boolean;
+  /** From 0 to 100. */
+  volume: number;
+  /** Empty until the page reports it. */
+  title: string;
+  /** `blocked` is when its owner doesn't let it play in other pages. */
+  problem: "blocked" | "failed" | null;
+};
+
 /** The whole screen state, sent on connect and again after every refresh. */
 export type State = {
   /** Each is null until its first refresh succeeds. */
@@ -104,4 +123,8 @@ export type State = {
   pc: PcStats | null;
   /** The last 24 hours, oldest first. Empty at first, or if the file can't be used. */
   pcHistory: PcSample[];
+  /** Null when there's nothing playing. */
+  video: Video | null;
+  /** True only for the one page that should play the video. */
+  isPlayer: boolean;
 };

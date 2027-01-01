@@ -1,5 +1,6 @@
 // Lets Chromecasts load screed's pages. The server itself accepts only this PC, so
 // this passes pages on to the Chromecasts it's told about, and refuses everyone else.
+import { LONGEST_MESSAGE, readPlayerMessage } from "../player-message";
 
 /** The page asks again every few seconds if it loses the server, so this is long. */
 const SILENT_MS = 60_000;
@@ -46,19 +47,30 @@ export function createRelay(server: string, port: number) {
         }
       },
       websocket: {
+        maxPayloadLength: LONGEST_MESSAGE,
         open(ws) {
           ws.data.guest.sockets++;
-          const upstream = new WebSocket(`${server.replace("http", "ws")}/ws`, {
-            // @ts-expect-error Bun allows headers here. The browser types, which the page needs, do not.
-            headers: { Origin: server },
-          });
+          const upstream = new WebSocket(
+            `${server.replace("http", "ws")}/ws?tv`,
+            {
+              // @ts-expect-error Bun allows headers here. The browser types, which the page needs, do not.
+              headers: { Origin: server },
+            },
+          );
           ws.data.upstream = upstream;
           upstream.onmessage = (event) => ws.send(String(event.data));
           // The page then says it lost the server, and keeps trying.
           upstream.onclose = () => ws.close();
           upstream.onerror = () => ws.close();
         },
-        message() {},
+        // All that a page can say is how its video is doing.
+        message(ws, data) {
+          const message = readPlayerMessage(data);
+          const { upstream } = ws.data;
+          if (message && upstream?.readyState === WebSocket.OPEN) {
+            upstream.send(JSON.stringify(message));
+          }
+        },
         close(ws) {
           ws.data.guest.sockets--;
           ws.data.guest.seenAt = Date.now();

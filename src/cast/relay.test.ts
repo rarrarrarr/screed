@@ -5,14 +5,19 @@ const ME = "127.0.0.1";
 let server: Bun.Server<undefined>;
 let relay: ReturnType<typeof createRelay>;
 let url: string;
+/** What the server was sent, and the address each connection asked for. */
+let received: string[];
+let asked: string[];
 
 beforeEach(() => {
+  received = [];
+  asked = [];
   // Stands in for screed's server, and is just as strict about who connects.
   server = Bun.serve({
     hostname: ME,
     port: 0, // any free port
     fetch(req, server) {
-      const { origin, pathname } = new URL(req.url);
+      const { origin, pathname, search } = new URL(req.url);
       if (pathname !== "/ws") {
         return new Response(`page ${pathname}`, {
           headers: { "Content-Type": "text/html" },
@@ -21,11 +26,15 @@ beforeEach(() => {
       if (req.headers.get("origin") !== origin) {
         return new Response("", { status: 403 });
       }
+      asked.push(pathname + search);
       return server.upgrade(req)
         ? undefined
         : new Response("", { status: 426 });
     },
-    websocket: { open: (ws) => void ws.send("state"), message() {} },
+    websocket: {
+      open: (ws) => void ws.send("state"),
+      message: (_, data) => void received.push(String(data)),
+    },
   });
   relay = createRelay(server.url.origin, 0);
   url = relay.letIn(ME, ME);
@@ -80,4 +89,25 @@ test("knows whether the Chromecast's page is there", async () => {
   expect(relay.hearsFrom(ME)).toBe(true);
   relay.shutOut(ME);
   expect(relay.hearsFrom(ME)).toBe(false);
+});
+
+test("passes on what a page says about its video, and nothing else", async () => {
+  const ws = new WebSocket(`${url.replace("http", "ws")}/ws`, {
+    // @ts-expect-error Bun allows headers here. The browser types, which the page needs, do not.
+    headers: { Origin: url },
+  });
+  await new Promise((resolve) => (ws.onmessage = resolve));
+  expect(asked).toEqual(["/ws?tv"]); // This is how the server knows it's a TV.
+
+  ws.send("hello");
+  ws.send(JSON.stringify({ type: "delete", file: "x" }));
+  ws.send(JSON.stringify({ type: "ready", extra: "x" }));
+  while (received.length === 0) await Bun.sleep(5);
+  await Bun.sleep(50);
+  expect(received).toEqual(['{"type":"ready"}']);
+
+  const closed = new Promise((resolve) => (ws.onclose = resolve));
+  ws.send("x".repeat(5_000)); // longer than any real message
+  await closed;
+  expect(received).toHaveLength(1);
 });

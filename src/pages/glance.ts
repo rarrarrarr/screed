@@ -9,6 +9,7 @@ import {
   timeFormat,
 } from "./page";
 import { allPulls, statusClass, statusText } from "./pulls";
+import { renderVideo } from "./video";
 import type {
   GitHub,
   PcSample,
@@ -66,7 +67,14 @@ function renderWeather() {
   el("weather-age").textContent =
     `${old ? "Old forecast, from" : "Updated"} ${timeFormat.format(weather.fetchedAt)}`;
   el("weather-age").classList.toggle("attention", old);
-  el("weather-source").textContent = `Weather data by ${weather.source}`;
+  const source = `Weather data by ${weather.source}`;
+  el("weather-source").textContent = source;
+
+  // The short version, for when a video takes the weather's place.
+  el("strip-weather").textContent =
+    `${degrees(weather.tempF)} ${weather.summary}`;
+  el("strip-note").textContent = old ? el("weather-age").textContent : source;
+  el("strip-note").classList.toggle("attention", old);
 }
 
 /** Such as "340 Kbps", "4.2 Mbps" or "87 Mbps". */
@@ -248,9 +256,12 @@ function render(state: State) {
   renderWeather();
   if (state.pc) renderPc(state.pc, state.pcHistory);
   if (state.repos) renderRepos(state.repos, state.gitHub);
+  renderVideo(state.video, state.isPlayer);
 }
 
 // Redrawing the weather every minute drops hours that have passed and notices an
 // old forecast, even when the server has stopped.
 startClock(renderWeather);
-connect(render, "Reconnecting, repos, PRs and PC stats may be old");
+connect(render, "Reconnecting, repos, PRs and PC stats may be old", {
+  type: "ready",
+});
