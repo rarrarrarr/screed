@@ -13,8 +13,10 @@ export type Repo = {
 };
 
 export type Repos = {
+  /** When the check began. */
+  checkedAt: number;
   ok: Repo[];
-  /** Names of repos where git itself failed. */
+  /** Names of repos where git itself failed, or took too long. */
   failed: string[];
 };
 

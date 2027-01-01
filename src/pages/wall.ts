@@ -6,6 +6,7 @@ import {
   isGitHubOld,
   isOld,
   make,
+  reposAge,
   startClock,
   timeFormat,
 } from "./page";
@@ -90,6 +91,8 @@ function quietRepo(repo: Repo, gitHub: GitHubRepo | undefined) {
 
 function renderRepos({ repos, gitHub }: State) {
   if (!repos) return;
+  el("repos-old").textContent = reposAge(repos);
+  el("repos-old").hidden = reposAge(repos) === "";
   const now = Date.now();
   const onGitHub = (repo: Repo) =>
     repo.gitHubName ? gitHub?.repos[repo.gitHubName] : undefined;

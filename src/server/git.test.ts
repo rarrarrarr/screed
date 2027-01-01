@@ -1,6 +1,7 @@
 import { $ } from "bun";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -139,6 +140,24 @@ test("a repo git can't read is listed as failed, and the rest still work", () =>
   expect(repos.failed).toEqual(["broken"]);
   expect(repos.ok).toHaveLength(6);
 });
+
+test("a check that hangs is given up on, and the rest still work", async () => {
+  const root = join(temp, "hanging");
+  await mkdir(root);
+  for (const name of ["fine", "hangs"]) {
+    await cp(join(temp, "repos", "clean"), join(root, name), {
+      recursive: true,
+    });
+  }
+  // Git runs this for a list of changed files, and waits for it.
+  await git(join(root, "hangs"), "config", "core.fsmonitor", "sleep 8; true");
+  const start = Date.now();
+  const result = await readRepos(root, 2_000);
+  expect(Date.now() - start).toBeLessThan(6_000);
+  expect(result.failed).toEqual(["hangs"]);
+  expect(result.ok.map((repo) => repo.name)).toEqual(["fine"]);
+  expect(result.checkedAt).toBeWithin(start, start + 1_000);
+}, 20_000);
 
 test("the last commit has its time and message", () => {
   const commit = find("on-a-branch")?.lastCommit;
