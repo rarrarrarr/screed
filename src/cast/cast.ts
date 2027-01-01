@@ -10,6 +10,7 @@ import { askShowing, findChromecast } from "./chromecast";
 import { closeOnChromecast, openOnChromecast } from "./dashcast";
 import { type Cast, createKeeper } from "./keep-casting";
 import { log, startLog } from "../log";
+import { isHostName, pageAddresses } from "./page-address";
 import { createRelay } from "./relay";
 import { createStatusFile } from "./status-file";
 
@@ -21,6 +22,8 @@ const APPEAR_MS = 15_000;
 const PROJECT = resolve(import.meta.dir, "../..");
 const SETTINGS_FILE = process.env.CAST_FILE ?? join(PROJECT, "cast.toml");
 const SERVER = `http://127.0.0.1:${process.env.PORT ?? 4321}`;
+/** A name for this PC that Chromecasts can look up. Empty means to use its number. */
+const HOST = process.env.CAST_HOST;
 const FILES = resolve(process.env.CAST_FOLDER ?? join(PROJECT, ".cast"));
 
 const stopping = new AbortController();
@@ -72,26 +75,58 @@ async function watch(tv: Tv) {
 
     const chromecast = await checkFree(takeOver);
     const { origin, pathname, search, hash } = new URL(tv.url);
-    const isOurs = origin === SERVER;
-    const session = await openOnChromecast(chromecast, (thisPc) =>
-      isOurs
-        ? `${relay.letIn(chromecast, thisPc)}${pathname}${search}${hash}`
-        : tv.url,
+    if (origin !== SERVER) return open(chromecast, () => tv.url, false);
+
+    let addresses: string[] = [];
+    const first = await open(
+      chromecast,
+      (thisPc) => {
+        const page = `${relay.letIn(chromecast, thisPc)}${pathname}${search}${hash}`;
+        addresses = pageAddresses(page, HOST);
+        return addresses[0]!;
+      },
+      true,
     );
+    if (await appears(() => relay.hearsFrom(chromecast))) return first;
+    await first.stop();
+
+    const byNumber = addresses[1];
+    if (byNumber && !signal.aborted) {
+      log.warn(
+        `${tv.name}: The page didn't open by name, so trying this PC's number. Some videos won't play that way.`,
+      );
+      // Not with `takeOver`: someone may have started a video since the first try.
+      const again = await checkFree(false);
+      const second = await open(
+        again,
+        (thisPc) => {
+          relay.letIn(again, thisPc);
+          return byNumber;
+        },
+        true,
+      );
+      if (await appears(() => relay.hearsFrom(again))) return second;
+      await second.stop();
+    }
+    throw new Error(
+      signal.aborted
+        ? "it was told to stop."
+        : "the Chromecast can't reach this PC. See Firewall in README.md.",
+    );
+  }
+
+  async function open(
+    chromecast: string,
+    getUrl: (thisPc: string) => string,
+    isOurs: boolean,
+  ): Promise<Cast> {
+    const session = await openOnChromecast(chromecast, getUrl);
     const stop = async () => {
       await closeOnChromecast(chromecast, session);
       relay.shutOut(chromecast);
       await rm(sessionFile.name!, { force: true });
     };
     await Bun.write(sessionFile, session);
-    if (isOurs && !(await appears(() => relay.hearsFrom(chromecast)))) {
-      await stop();
-      throw new Error(
-        signal.aborted
-          ? "it was told to stop."
-          : "the Chromecast can't reach this PC. See Firewall in README.md.",
-      );
-    }
     const isAlive = () => !isOurs || relay.hearsFrom(chromecast);
     return { session, isAlive, stop };
   }
@@ -118,6 +153,10 @@ async function watch(tv: Tv) {
   await keeper.stop();
 }
 
+if (HOST && !isHostName(HOST)) {
+  log.error('CAST_HOST must be only a name, such as "screed.example.com".');
+  process.exit(1);
+}
 let tvs: Tv[];
 try {
   tvs = readSettings(await Bun.file(SETTINGS_FILE).text(), SERVER);

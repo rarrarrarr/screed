@@ -92,6 +92,17 @@ someone else runs, and needs the internet to start. The page has to work in the
 Chromecast's browser, which can be old. It can be one of screed's or on the web. Any other
 `localhost` page is refused, because to the Chromecast that address means itself.
 
+### The page's address
+
+The Chromecast opens the page by name, because many music videos won't play in a page whose
+address is a number. It can't look up the names on a home network, so this uses
+[sslip.io](https://sslip.io), a free public service where `192-0-2-1.sslip.io` means
+192.0.2.1. Nothing needs setting up. The service sees this PC's address on your network,
+which can't be reached from the internet, but never the page.
+
+If the page doesn't open by name within 15 seconds, `cast` uses the number. To use a name
+of your own, set `CAST_HOST`.
+
 ### Firewall
 
 The Chromecast has to reach this PC, on port 4399. `cast.ts` answers only the
@@ -194,5 +205,8 @@ which git ignores.
   set.
 - `CAST_FOLDER`: where `bun run cast` keeps its files. `.cast` in this folder unless
   set.
+- `CAST_HOST`: a name for this PC that Chromecasts can look up, such as
+  `screed.example.com`. It must point to this PC's address on your network. A name from
+  sslip.io unless set. If it's set to nothing (`CAST_HOST=`), `cast` uses the number.
 - `CAST_PORT`: where Chromecasts connect to `bun run cast`. 4399 unless set.
 - `REPOS_ROOT`: the folder to scan for repos. The parent of this one unless set.
