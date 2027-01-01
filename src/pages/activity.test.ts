@@ -16,6 +16,7 @@ const repo = (
   changes: 0,
   ahead: 0,
   behind: 0,
+  pullNeeded: false,
   lastCommit:
     commitAge === null ? null : { time: now - commitAge, subject: "" },
   gitHubName: null,

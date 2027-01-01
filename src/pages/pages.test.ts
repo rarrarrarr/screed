@@ -159,6 +159,7 @@ const repo = (name: string, more: Partial<Repo> = {}): Repo => ({
   changes: 0,
   ahead: 0,
   behind: 0,
+  pullNeeded: false,
   lastCommit: { time: Date.now() - 2 * HOUR, subject: `Work on ${name}` },
   gitHubName: `someone/${name}`,
   ...more,
@@ -230,6 +231,7 @@ const crowdedState = (active: number, quiet: number) => {
       changes: busy ? 1234 : 0,
       ahead: busy ? 12 : 0,
       behind: busy ? 345 : 0,
+      pullNeeded: busy,
       lastCommit: {
         time: Date.now() - (i < active ? 13 : 30) * DAY,
         subject: `${"Explain a change at length ".repeat(8)}${"x".repeat(200)}`,
@@ -447,7 +449,7 @@ describe("Glance", () => {
     await show("/", makeState({ repos: repos(ok), gitHub }));
     expect(await texts(".divider")).toEqual([
       "Pull requests · 2 more",
-      "Changed or ahead",
+      "Changed, ahead or behind",
       "Clean",
     ]);
     expect(await texts(".pull")).toEqual([
@@ -478,6 +480,26 @@ describe("Glance", () => {
     gitHub.repos["someone/alpha"].pulls = [pull(1, "running")];
     await show("/wall", makeState({ gitHub }));
     expect(await texts(".card .pull")).toEqual(["#1 checks running"]);
+  });
+
+  test("lists a repo that needs a pull, even with no changes", async () => {
+    const ok = [
+      repo("clean"),
+      repo("behind", { pullNeeded: true, behind: 2 }),
+      repo("changed", { pullNeeded: true, changes: 1 }),
+    ];
+    await show("/", makeState({ repos: repos(ok) }));
+    expect(await texts(".repo")).toEqual([
+      "changedmainpull needed1",
+      "behindmain↓2pull needed",
+    ]);
+    expect(await texts(".clean-repo")).toEqual(["clean"]);
+
+    const quiet = { time: Date.now() - 15 * DAY, subject: "Long ago" };
+    ok[2]!.lastCommit = quiet;
+    await show("/wall", makeState({ repos: repos(ok) }));
+    expect(await texts(".card .head")).toEqual(["behindpull needed", "clean"]);
+    expect(await texts(".quiet-repo")).toEqual(["changed1 changepull needed"]);
   });
 
   test("marks old GitHub data, even with no pull requests to show", async () => {

@@ -45,7 +45,11 @@ test("a reply becomes checks and open pull requests", () => {
     viewerPermission: "ADMIN",
     pullRequests: { totalCount, nodes: [] },
     defaultBranchRef: {
-      target: { statusCheckRollup: state === null ? null : { state } },
+      name: "main",
+      target: {
+        oid: "abc",
+        statusCheckRollup: state === null ? null : { state },
+      },
     },
   });
   const names = [
@@ -66,12 +70,13 @@ test("a reply becomes checks and open pull requests", () => {
     r5: { ...repo(null), defaultBranchRef: null },
     r6: null,
   };
+  const newest = { branch: "main", commit: "abc" };
   expect(readReply(names, { data })).toEqual({
-    "o/passing": { openPRs: 2, pulls: [], checks: "passing" },
-    "o/failing": { openPRs: 0, pulls: [], checks: "failing" },
-    "o/error": { openPRs: 0, pulls: [], checks: "failing" },
-    "o/running": { openPRs: 0, pulls: [], checks: "running" },
-    "o/no-checks": { openPRs: 0, pulls: [], checks: null },
+    "o/passing": { openPRs: 2, pulls: [], checks: "passing", newest },
+    "o/failing": { openPRs: 0, pulls: [], checks: "failing", newest },
+    "o/error": { openPRs: 0, pulls: [], checks: "failing", newest },
+    "o/running": { openPRs: 0, pulls: [], checks: "running", newest },
+    "o/no-checks": { openPRs: 0, pulls: [], checks: null, newest },
     "o/empty": { openPRs: 0, pulls: [], checks: null },
   });
 });
@@ -141,14 +146,14 @@ test("a pull request isn't listed while it's a draft, or waiting for something e
   }
 });
 
-test("pull requests are listed only for repos that the login can push to", () => {
+test("pull requests and the newest commit are only for repos that the login can push to", () => {
   const repo = (viewerPermission: string) => ({
     viewerPermission,
     pullRequests: {
       totalCount: 2,
       nodes: [pull({ number: 7 }), pull({ number: 8, isDraft: true })],
     },
-    defaultBranchRef: null,
+    defaultBranchRef: { name: "trunk", target: { oid: "def" } },
   });
   const data = { r0: repo("WRITE"), r1: repo("READ") };
   expect(readReply(["o/ours", "o/theirs"], { data })).toEqual({
@@ -156,6 +161,7 @@ test("pull requests are listed only for repos that the login can push to", () =>
       openPRs: 2,
       pulls: [{ number: 7, title: "Try it", status: "ready" }],
       checks: null,
+      newest: { branch: "trunk", commit: "def" },
     },
     "o/theirs": { openPRs: 2, pulls: [], checks: null },
   });

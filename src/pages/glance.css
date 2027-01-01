@@ -369,9 +369,15 @@ main.with-video {
 }
 
 .repo .arrows,
+.repo .pull-needed,
 .repo .changes {
   flex: none;
   color: var(--attention);
+}
+
+.repo .pull-needed {
+  font-size: 0.8em;
+  font-weight: 600;
 }
 
 .repo .changes {

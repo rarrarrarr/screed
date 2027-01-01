@@ -25,7 +25,7 @@ export function buildQuery(names: string[]) {
           statusCheckRollup { state }
         }
       }
-      defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } }
+      defaultBranchRef { name target { oid ... on Commit { statusCheckRollup { state } } } }
     }`;
   });
   return `query { ${repos.join("\n")} }`;
@@ -49,7 +49,8 @@ type Reply = {
       viewerPermission: string | null;
       pullRequests: { totalCount: number; nodes: PullReply[] };
       defaultBranchRef: {
-        target: { statusCheckRollup?: { state: string } | null };
+        name: string;
+        target: { oid: string; statusCheckRollup?: { state: string } | null };
       } | null;
     } | null
   > | null;
@@ -92,10 +93,12 @@ export function readReply(names: string[], reply: Reply): GitHub["repos"] {
   names.forEach((name, i) => {
     const repo = reply.data?.[`r${i}`];
     if (!repo) return;
-    const state = repo.defaultBranchRef?.target.statusCheckRollup?.state;
+    const newest = repo.defaultBranchRef;
+    const state = newest?.target.statusCheckRollup?.state;
+    const canPush = CAN_PUSH.includes(repo.viewerPermission ?? "");
     repos[name] = {
       openPRs: repo.pullRequests.totalCount,
-      pulls: CAN_PUSH.includes(repo.viewerPermission ?? "")
+      pulls: canPush
         ? repo.pullRequests.nodes.flatMap((pull) => {
             const status = pullStatus(pull);
             return status
@@ -104,6 +107,9 @@ export function readReply(names: string[], reply: Reply): GitHub["repos"] {
           })
         : [],
       checks: (state && CHECKS[state]) || null,
+      ...(canPush && newest
+        ? { newest: { branch: newest.name, commit: newest.target.oid } }
+        : {}),
     };
   });
   return repos;

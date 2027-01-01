@@ -6,6 +6,8 @@ export type Repo = {
   /** Both are 0 when the branch has no upstream. */
   ahead: number;
   behind: number;
+  /** When GitHub's newest commit on the default branch isn't in the one here. */
+  pullNeeded: boolean;
   /** Null in a repo with no commits yet. */
   lastCommit: { time: number; subject: string } | null;
   /** "owner/name", or null if the remote isn't on GitHub. */
@@ -42,6 +44,11 @@ export type GitHubRepo = {
   pulls: PullRequest[];
   /** For the newest commit on the default branch. Null if it has no checks. */
   checks: "passing" | "failing" | "running" | null;
+  /**
+   * The default branch, and its newest commit. Missing for a repo that the login can't push
+   * to, because someone else's project nearly always has newer commits.
+   */
+  newest?: { branch: string; commit: string };
 };
 
 export type GitHub = {
