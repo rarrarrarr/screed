@@ -218,6 +218,17 @@ export function startYouTube(options: Options) {
 
   const receiver = new GlanceReceiver(player, () => isOnTv);
 
+  /** `droppedOff` is for a phone that went to sleep or a closed tab. The video goes on. */
+  function disconnected(app: YouTubeApp, droppedOff: boolean) {
+    if (link?.app !== app) return; // An old link is ending.
+    log.info(`A device ${droppedOff ? "dropped off" : "disconnected"}.`);
+    if (droppedOff || app.connectedSenders.length > 0) return;
+    // The library does this too, but not if a phone has ever dropped off and stayed away.
+    receiver
+      .reset()
+      .catch((error) => log.error("Couldn't stop the video:", error));
+  }
+
   async function keepLinked() {
     if (isRunning) return;
     isRunning = true;
@@ -227,6 +238,9 @@ export function startYouTube(options: Options) {
       const ended = Promise.withResolvers<void>();
       end = ended.resolve;
       app.on("error", (error) => log.warn(error.message));
+      app.on("senderDisconnect", (_, droppedOff) =>
+        disconnected(app, droppedOff),
+      );
       app.on("terminate", (error) => {
         log.warn(`Lost YouTube: ${error.message}. Trying again.`);
         ended.resolve();
@@ -269,6 +283,7 @@ export function startYouTube(options: Options) {
     id: toId(name),
     port,
     isOpen: () => link !== null,
+    stopVideo: () => receiver.reset(),
     async launch(data) {
       const isOld = link && Date.now() - link.since > OLD_LINK_MS;
       if (isOld && link?.app.connectedSenders.length === 0) await relink();

@@ -75,7 +75,10 @@ part does.
 - Phones cast to Glance through `youtube.ts`, which is off unless `YOUTUBE_NAME` is set, so
   a test copy should set it to an empty string. `discovery.ts` is how phones find this PC.
   The user approved its two ports, UDP 1900 and TCP 4400. Keep its checks: only devices on
-  this PC's own networks, no websites, and only while Glance is on a TV.
+  this PC's own networks, no websites, and only while Glance is on a TV. The user also
+  approved letting those devices stop the video, which is what Chrome's stop button asks for.
+- The video goes on when a phone goes to sleep or a YouTube tab is closed. The user wants
+  both.
 - `yt-cast-receiver` is patched (`patches`), because YouTube has needed a secret since
   December 2026 that version 2.1.0 doesn't know about. The patch also keeps it from loading
   `youtubei.js`, which takes about 20 MB. Before updating it, see what the patch still has

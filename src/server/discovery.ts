@@ -52,6 +52,8 @@ type Options = {
   isOpen: () => boolean;
   /** Connects the phone that sent this. Fails if it can't. */
   launch: (data: string) => Promise<unknown>;
+  /** Chrome asks for this when someone stops casting. */
+  stopVideo: () => Promise<unknown>;
   /** The rest are for tests. */
   hostname?: string;
   findPort?: number;
@@ -59,7 +61,7 @@ type Options = {
 };
 
 export function createDiscovery(options: Options) {
-  const { id, isOpen, launch, hostname = "0.0.0.0" } = options;
+  const { id, isOpen, launch, stopVideo, hostname = "0.0.0.0" } = options;
   const { findPort = FIND_PORT, interfaces = networkInterfaces } = options;
   const name = Bun.escapeHTML(options.name);
 
@@ -80,7 +82,7 @@ export function createDiscovery(options: Options) {
 </root>`;
   const app = `<service xmlns="${DIAL}:schemas:dial" dialVer="1.7">
 <name>YouTube</name>
-<options allowStop="false"/>
+<options allowStop="true"/>
 <state>running</state>
 <link rel="run" href="run"/>
 </service>`;
@@ -124,6 +126,10 @@ export function createDiscovery(options: Options) {
             Location: `http://${me}:${server.port}/apps/YouTube/run`,
           },
         });
+      }
+      if (call === "DELETE /apps/YouTube/run") {
+        await stopVideo();
+        return new Response("");
       }
       return new Response("Not found", { status: 404 });
     },
