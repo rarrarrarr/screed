@@ -5,6 +5,7 @@ import {
   isGitHubOld,
   isOld,
   make,
+  reposAge,
   startClock,
   timeFormat,
 } from "./page";
@@ -31,6 +32,8 @@ const hourFormat = new Intl.DateTimeFormat("en-US", {
 });
 
 let weather: Weather | null = null;
+let repos: Repos | null = null;
+let gitHub: GitHub | null = null;
 
 function renderWeather() {
   if (!weather) return;
@@ -181,7 +184,9 @@ function pullRows(repos: Repo[], gitHub: GitHub | null) {
   };
 }
 
-function renderRepos({ ok, failed }: Repos, gitHub: GitHub | null) {
+function renderRepos() {
+  if (!repos) return;
+  const { ok, failed } = repos;
   const needsAttention = (repo: Repo) => repo.changes > 0 || repo.ahead > 0;
   const byName = (a: Repo, b: Repo) => a.name.localeCompare(b.name);
   const busy = ok
@@ -196,8 +201,10 @@ function renderRepos({ ok, failed }: Repos, gitHub: GitHub | null) {
   const total = ok.length + failed.length;
   const changed = ok.filter((repo) => repo.changes > 0).length;
   const ahead = ok.filter((repo) => repo.ahead > 0).length;
+  const old = reposAge(repos);
   el("repo-totals").textContent =
-    `${total} total · ${changed} changed · ${ahead} ahead`;
+    old || `${total} total · ${changed} changed · ${ahead} ahead`;
+  el("repo-totals").classList.toggle("attention", old !== "");
 
   const rows = [
     ...failed.map((name) =>
@@ -251,17 +258,20 @@ function renderRepos({ ok, failed }: Repos, gitHub: GitHub | null) {
 }
 
 function render(state: State) {
-  weather = state.weather;
+  ({ weather, repos, gitHub } = state);
   if (!state.weatherSetUp) el("summary").textContent = "Set WEATHER_LOCATION";
   renderWeather();
   if (state.pc) renderPc(state.pc, state.pcHistory);
-  if (state.repos) renderRepos(state.repos, state.gitHub);
+  renderRepos();
   renderVideo(state.video, state.isPlayer);
 }
 
-// Redrawing the weather every minute drops hours that have passed and notices an
-// old forecast, even when the server has stopped.
-startClock(renderWeather);
+// Redrawing these every minute drops hours that have passed and notices old data, even
+// when the server has stopped.
+startClock(() => {
+  renderWeather();
+  renderRepos();
+});
 connect(render, "Reconnecting, repos, PRs and PC stats may be old", {
   type: "ready",
 });
