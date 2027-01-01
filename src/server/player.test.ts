@@ -92,3 +92,25 @@ test("ignores a late report about the video before", () => {
   player.report(late);
   expect(player.video).toMatchObject({ id: "def" });
 });
+
+test("leaves it to the queue what comes after a video", () => {
+  const finished: boolean[] = [];
+  const queue = { reported() {}, finished: (p: boolean) => finished.push(p) };
+  player.setQueue(queue);
+  player.play("abc");
+  player.report(report({ status: "ended" }));
+  expect(finished).toEqual([false]);
+  expect(player.video).toMatchObject({ id: "abc" });
+});
+
+test("gives up on a video that can't play, unless it plays after all", async () => {
+  player = createPlayer(() => changes++, 20);
+  player.play("abc");
+  player.report(report({ status: "failed" }));
+  player.report(report());
+  await Bun.sleep(40);
+  expect(player.video).toMatchObject({ id: "abc" });
+  player.report(report({ status: "failed" }));
+  await Bun.sleep(40);
+  expect(player.video).toBeNull();
+});

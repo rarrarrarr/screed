@@ -18,6 +18,7 @@ const start = () =>
       REPOS_ROOT: root,
       HISTORY_FILE: ":memory:",
       LOG_FOLDER: "", // no files
+      YOUTUBE_NAME: "", // the same, so tests never open a port or ask YouTube
       WEATHER_LOCATION: "", // wins over .env, so tests never send a real location
     },
     stdout: "pipe",

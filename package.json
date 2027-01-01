@@ -9,5 +9,11 @@
   },
   "devDependencies": {
     "@types/bun": "1.5.0"
+  },
+  "dependencies": {
+    "yt-cast-receiver": "2.1.0"
+  },
+  "patchedDependencies": {
+    "yt-cast-receiver@2.1.0": "patches/yt-cast-receiver@2.1.0.patch"
   }
 }

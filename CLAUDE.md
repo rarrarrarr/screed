@@ -54,8 +54,8 @@ part does.
   that's in use, except with `--take-over`, and then only the first time the Chromecast
   answers. A retry must never interrupt a video. `dashcast.ts` has the Chromecast open
   the page itself, with an app called DashCast. All TVs use the one server.
-- `relay.ts` passes pages on to the Chromecasts. It's the only part that
-  listens on the network, which the user approved for listed Chromecasts only. Keep
+- `relay.ts` passes pages on to the Chromecasts. Besides `discovery.ts`, it's the only part
+  that listens on the network, which the user approved for listed Chromecasts only. Keep
   its checks: the caller's address, `GET` only, and the origin on `/ws`. The user also
   approved passing on what a page says about its video, and nothing else, which
   `player-message.ts` checks.
@@ -72,13 +72,22 @@ part does.
   playing, and `video.ts` makes YouTube's player match it. Only one page plays it, the first
   on a TV, or the sound would come from every open page. Its box must not have rounded
   corners or `overflow: hidden`: with those, a Chromecast Ultra draws the video very dark.
+- Phones cast to Glance through `youtube.ts`, which is off unless `YOUTUBE_NAME` is set, so
+  a test copy should set it to an empty string. `discovery.ts` is how phones find this PC.
+  The user approved its two ports, UDP 1900 and TCP 4400. Keep its checks: only devices on
+  this PC's own networks, no websites, and only while Glance is on a TV.
+- `yt-cast-receiver` is patched (`patches`), because YouTube has needed a secret since
+  December 2026 that version 2.1.0 doesn't know about. The patch also keeps it from loading
+  `youtubei.js`, which takes about 20 MB. Before updating it, see what the patch still has
+  to do. Change it only with `bun patch`: the files in `node_modules` can be hard links to
+  Bun's cache, so editing them directly changes every later install.
 - To try a real video, use a normal Chrome window. YouTube cuts off a headless one after
   about a minute, and it can't start partway there. Tests use a stand-in for the player.
 - The clock runs in the page, so it keeps going if the server stops.
 - Sizes in the CSS are multiples of `--u`, 1% of the width of the largest
   16:9 box that fits the window (19.2px at 1920x1080). Don't use fixed px: a
   cast tab is shorter than 1080 unless Chrome is full screen.
-- The server listens on 127.0.0.1 only. `/ws` rejects
+- The server's pages are on 127.0.0.1 only. `/ws` rejects
   other origins, because any website can open a WebSocket to localhost. Keep
   that check, and ask before making the server reachable from the network.
 
