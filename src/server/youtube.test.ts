@@ -1,8 +1,9 @@
 // Uses the library's own queue and player, but never connects to YouTube.
 import { EventEmitter } from "node:events";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { CLIENTS } from "yt-cast-receiver/dist/lib/Constants.js";
 import type { PlayerState } from "yt-cast-receiver/dist/lib/Player.js";
+import { log } from "../log";
 import type { PlayerReport } from "../player-message";
 import { createPlayer } from "./player";
 import { createApp, GlanceReceiver, startYouTube } from "./youtube";
@@ -272,5 +273,39 @@ test("stops the video when Chrome asks", async () => {
   const { stopVideo, youTube } = await startPlaying();
   await stopVideo();
   await until(() => player.video === null);
+  await youTube.stop();
+});
+
+test("logs who comes and goes, and what they ask for, without names", async () => {
+  const info = spyOn(log, "info").mockImplementation(() => {});
+  const { app, leave, youTube } = await startPlaying();
+  const sender = { app: "android-phone-20.1.2", name: "Someone's phone" };
+  app.connectedSenders = [sender];
+  app.emit("senderConnect", sender);
+  const { logger } = youTube.receiver;
+  const send = (name: string, payload = {}) => {
+    logger.debug(
+      `[yt-cast-receiver] (AID: 5) (YouTube Music) Incoming message: '${name}'`,
+    );
+    logger.debug(`[yt-cast-receiver] '${name}' message payload:`, payload);
+  };
+  send("getVolume");
+  send("setPlaylist", {
+    videoId: "secret",
+    videoIds: "a,secret",
+    currentIndex: "1",
+    eventDetails: '{"eventType":"VIDEO_ADDED","user":"Someone"}',
+  });
+  leave(false);
+  const lines = info.mock.calls.map(([line]) => line);
+  info.mockRestore();
+  expect(lines).toEqual([
+    'Phones can cast YouTube videos to "Test".',
+    "Starting a video.",
+    "A device connected (android-phone-20.1.2, 1 connected now).",
+    'A device asked for "setPlaylist" (YouTube Music).',
+    "That's another video, number 2, 2 in the queue, VIDEO_ADDED.",
+    "A device disconnected (unknown, 1 connected now).",
+  ]);
   await youTube.stop();
 });

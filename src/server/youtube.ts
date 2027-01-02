@@ -12,6 +12,7 @@ import Receiver, {
 } from "yt-cast-receiver/dist/lib/Player.js";
 import PlaylistRequestHandler from "yt-cast-receiver/dist/lib/app/PlaylistRequestHandler.js";
 import type Playlist from "yt-cast-receiver/dist/lib/app/Playlist.js";
+import type Sender from "yt-cast-receiver/dist/lib/app/Sender.js";
 import type Video from "yt-cast-receiver/dist/lib/app/Video.js";
 import YouTubeApp from "yt-cast-receiver/dist/lib/app/YouTubeApp.js";
 import { createDiscovery } from "./discovery";
@@ -103,6 +104,7 @@ export class GlanceReceiver extends Receiver {
   protected async doPlay(video: Video, position: number) {
     clearTimeout(this.#stopSoon);
     if (!this.#isOnTv()) return false;
+    log.info("Starting a video.");
     this.#setPosition(position, false);
     this.#duration = 0;
     this.#player.play(video.id, position);
@@ -154,8 +156,35 @@ class UpNext extends PlaylistRequestHandler {
   }
 }
 
+/** Sent all the time, or not about what's playing. */
+const DULL = new Set([
+  "noop",
+  "loungeStatus",
+  "remoteConnected",
+  "remoteDisconnected",
+  "getNowPlaying",
+  "getVolume",
+  "setVolume",
+  "getSubtitlesTrack",
+  "setSubtitlesTrack",
+  "getPartyGamesMode",
+  "getDiscoveryDeviceId",
+]);
+
+/** What a queue from a phone says, without naming any video or person. */
+function describeQueue(payload: unknown, playing: string | undefined) {
+  const { videoId, videoIds, currentIndex, eventDetails } = (payload ??
+    {}) as Record<string, unknown>;
+  const count = videoIds ? String(videoIds).split(",").length : 0;
+  const event = String(eventDetails).match(/"eventType":"(\w+)"/)?.[1];
+  const which = !videoId
+    ? "no video chosen"
+    : `${videoId === playing ? "the same" : "another"} video, number ${Number(currentIndex) + 1}`;
+  return `${which}, ${count} in the queue, ${event ?? "no event"}`;
+}
+
 /** The library's log. Only the text, as its other values hold keys and people's names. */
-const libraryLog = (() => {
+const createLibraryLog = (receiver: GlanceReceiver) => {
   const toText = (parts: unknown[]) =>
     parts
       .map((part) => (part instanceof Error ? part.message : part))
@@ -165,10 +194,22 @@ const libraryLog = (() => {
     error: (...parts: unknown[]) => log.warn(toText(parts)),
     warn: (...parts: unknown[]) => log.warn(toText(parts)),
     info() {},
-    debug() {},
+    /** The only place where the library tells what phones ask for. */
+    debug(text: unknown, payload?: unknown) {
+      const asked = String(text).match(
+        /\((YouTube[\w ]*)\) Incoming message: '(\w+)'$/,
+      );
+      if (asked && !DULL.has(asked[2]!)) {
+        log.info(`A device asked for "${asked[2]}" (${asked[1]}).`);
+      }
+      if (/Playlist' message payload:$/.test(String(text))) {
+        const playing = receiver.queue.current?.id;
+        log.info(`That's ${describeQueue(payload, playing)}.`);
+      }
+    },
     setLevel() {},
   };
-})();
+};
 
 export const createApp = (name: string, receiver: GlanceReceiver) =>
   new YouTubeApp(receiver, {
@@ -176,12 +217,18 @@ export const createApp = (name: string, receiver: GlanceReceiver) =>
     brand: "screed",
     model: "Glance",
     dataStore: null,
-    logger: libraryLog,
+    logger: createLibraryLog(receiver),
     playlistRequestHandler: new UpNext(),
     // Otherwise the music would stop whenever the phone goes to sleep.
     resetPlayerOnDisconnectPolicy:
       RESET_PLAYER_ON_DISCONNECT_POLICIES.ALL_EXPLICITLY_DISCONNECTED,
   });
+
+/** Such as "android-phone-20.1.2, 2 connected now". */
+function describeSender({ app }: Sender, { connectedSenders }: YouTubeApp) {
+  const kind = app?.match(/^[\w.-]{1,40}$/)?.[0] ?? "unknown";
+  return `${kind}, ${connectedSenders.length} connected now`;
+}
 
 /** The same for each name on each PC, so that phones don't see a new TV each time. */
 function toId(name: string) {
@@ -219,9 +266,10 @@ export function startYouTube(options: Options) {
   const receiver = new GlanceReceiver(player, () => isOnTv);
 
   /** `droppedOff` is for a phone that went to sleep or a closed tab. The video goes on. */
-  function disconnected(app: YouTubeApp, droppedOff: boolean) {
+  function disconnected(app: YouTubeApp, sender: Sender, droppedOff: boolean) {
     if (link?.app !== app) return; // An old link is ending.
-    log.info(`A device ${droppedOff ? "dropped off" : "disconnected"}.`);
+    const how = droppedOff ? "dropped off" : "disconnected";
+    log.info(`A device ${how} (${describeSender(sender, app)}).`);
     if (droppedOff || app.connectedSenders.length > 0) return;
     // The library does this too, but not if a phone has ever dropped off and stayed away.
     receiver
@@ -238,8 +286,11 @@ export function startYouTube(options: Options) {
       const ended = Promise.withResolvers<void>();
       end = ended.resolve;
       app.on("error", (error) => log.warn(error.message));
-      app.on("senderDisconnect", (_, droppedOff) =>
-        disconnected(app, droppedOff),
+      app.on("senderConnect", (sender) =>
+        log.info(`A device connected (${describeSender(sender, app)}).`),
+      );
+      app.on("senderDisconnect", (sender, droppedOff) =>
+        disconnected(app, sender, droppedOff),
       );
       app.on("terminate", (error) => {
         log.warn(`Lost YouTube: ${error.message}. Trying again.`);
